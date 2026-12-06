@@ -246,6 +246,26 @@ NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_d
         }
     }
 
+    NcJson *symbols = nc_json_get(root, "symbols");
+    if (symbols && symbols->type == NC_JSON_OBJECT) {
+        int n = 0;
+        NcJsonMember *m;
+        for (m = symbols->members; m; m = m->next) n++;
+        if (n > 0) {
+            cfg->symbols = (NcSymbol *)nc_arena_alloc(a, sizeof(NcSymbol) * (size_t)n);
+            for (m = symbols->members; m; m = m->next) {
+                if (m->value->type != NC_JSON_STRING) {
+                    if (err) *err = nc_arena_printf(a, "symbol '%s' must map to a string", m->key);
+                    return NULL;
+                }
+                if (!m->key[0]) continue;
+                cfg->symbols[cfg->symbol_count].from = nc_arena_strdup(a, m->key);
+                cfg->symbols[cfg->symbol_count].to = nc_arena_strdup(a, m->value->string);
+                cfg->symbol_count++;
+            }
+        }
+    }
+
     NcJson *serve = nc_json_get(root, "serve");
     if (serve && serve->type == NC_JSON_OBJECT) {
         const char *host = nc_json_get_string(nc_json_get(serve, "host"), NULL);

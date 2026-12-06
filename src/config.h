@@ -9,6 +9,11 @@ typedef struct NcTemplatePrefix {
     char *dir;
 } NcTemplatePrefix;
 
+typedef struct NcSymbol {
+    char *from;
+    char *to;
+} NcSymbol;
+
 typedef struct NcModule {
     char *name;
     char *shell;
@@ -36,6 +41,8 @@ typedef struct NcConfig {
     int prefix_count;
     NcModule *modules;
     int module_count;
+    NcSymbol *symbols;
+    int symbol_count;
     int template_depth;
     char *site_title;
     char **index_files;

@@ -285,6 +285,23 @@ and `/bin/sh -c` elsewhere. Prefer the array form; it avoids shell quoting.
 A module that exits with a non-zero status, or exceeds its timeout, becomes an
 error diagnostic.
 
+### Declarative replacements
+
+`symbols` maps literal text to replacement text. It runs during inline parsing,
+before modules and before `{tag}` handling. The longest matching key wins, and
+replacements are plain text:
+
+```json
+{
+  "symbols": {
+    "-->": "→",
+    "<->": "↔"
+  }
+}
+```
+
+Use a module when the replacement needs arguments, page context, or code.
+
 ## Configuration
 
 `nomencode.config.json` is optional. It is found by walking up from the input
@@ -314,6 +331,9 @@ A complete configuration:
     "depth": 16
   },
   "modules": {},
+  "symbols": {
+    "-->": "→"
+  },
   "serve": {
     "host": "127.0.0.1",
     "port": 8080,

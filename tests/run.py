@@ -66,6 +66,7 @@ def test_render_example():
         "<h2>Welcome</h2>",
         '<span class="emoji" data-name="smile">',
         "HELLO FROM PYTHON",
+        "A → B and A ↔ B",
         '<aside class="notice">',
         '<span class="badge">New</span>',
         '<span class="badge">Click me</span>',

@@ -364,6 +364,24 @@ static NcInline *build_native_tag(NcParser *p, NcInlineType type, const char *in
     return n;
 }
 
+static const char *try_symbol(NcParser *p, const char *s, size_t len, size_t *consume)
+{
+    const char *best = NULL;
+    size_t best_len = 0;
+    int i;
+    for (i = 0; i < p->cfg->symbol_count; i++) {
+        const char *from = p->cfg->symbols[i].from;
+        size_t n = strlen(from);
+        if (n == 0 || n > len || n <= best_len) continue;
+        if (memcmp(s, from, n) == 0) {
+            best = p->cfg->symbols[i].to;
+            best_len = n;
+        }
+    }
+    if (best) *consume = best_len;
+    return best;
+}
+
 static NcInline *try_pattern_module(NcParser *p, const char *s, size_t len, size_t *next, int line, int col)
 {
     int i;
@@ -430,6 +448,15 @@ static NcInline *parse_inline(NcParser *p, int start_line, const char *s, size_t
         int node_col = col;
         char c = s[i];
         size_t next = 0;
+
+        size_t sym_len = 0;
+        const char *sym = try_symbol(p, s + i, len - i, &sym_len);
+        if (sym) {
+            add_text_bytes(&st, sym, strlen(sym), node_line, node_col);
+            nc_utf8_advance(s + i, sym_len, &line, &col);
+            i += sym_len;
+            continue;
+        }
 
         NcInline *pat = try_pattern_module(p, s + i, len - i, &next, node_line, node_col);
         if (pat) {

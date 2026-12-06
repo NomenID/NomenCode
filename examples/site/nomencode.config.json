@@ -10,8 +10,7 @@
     }
   },
   "modules": {
-    "emoji": {
-      "command": ["node", "modules/emoji.js"],
+    "emoji": {      "command": ["node", "modules/emoji.js"],
       "language": "js",
       "output": "html",
       "trigger": {
@@ -33,6 +32,10 @@
         "prefix": "!! "
       }
     }
+  },
+  "symbols": {
+    "-->": "→",
+    "<->": "↔"
   },
   "serve": {
     "host": "127.0.0.1",

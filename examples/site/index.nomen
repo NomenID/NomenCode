@@ -29,6 +29,8 @@ echo "hello";
 
 The upper module returns: {{#upper|hello from python}}
 
+Symbols are declarative: A --> B and A <-> B.
+
 Emoji pattern: :smile: and :rocket:
 
 !! This line is handled by a line-triggered module.
