@@ -56,6 +56,9 @@ Windows releases also provide a setup executable that installs the program,
 documentation, examples, and license texts, plus a single-file portable
 executable.
 
+Release binaries are published on <https://dl.caellab.com/file/nomencode/> and
+mirrored on <https://github.com/NomenID/NomenCode/releases>.
+
 All platforms, with CMake:
 
 ```

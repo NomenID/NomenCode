@@ -13,8 +13,9 @@ this implementation.
 
 ## Quick start
 
-1. Download a binary from the [latest release](https://github.com/NomenID/NomenCode/releases)
-   or build from source. See [Installation](install.md).
+1. Download a binary from [dl.caellab.com](https://dl.caellab.com/file/nomencode/)
+   (mirror: [GitHub Releases](https://github.com/NomenID/NomenCode/releases)) or build
+   from source. See [Installation](install.md).
 2. Validate a page:
 
    ```
