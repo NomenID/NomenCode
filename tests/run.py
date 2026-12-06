@@ -107,6 +107,19 @@ def test_check_example():
     assert "warning" not in proc.stderr, proc.stderr
 
 
+def test_docs():
+    proc = run(["check", "docs", "--strict"], check=True)
+    assert "0 error(s)" in proc.stdout, proc.stdout
+
+
+def test_readme_sync():
+    proc = run(["md", "README.nomen"], check=True)
+    expected = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert proc.stdout == expected, (
+        "README.md is out of date; run: nomencode md README.nomen > README.md"
+    )
+
+
 def test_run_example():
     require("node", "python")
     proc = run(["run", "examples/site/index.nomen"], check=True)
@@ -434,6 +447,34 @@ def test_redirect_codes():
     assert "redirect -> /about (301)" in proc.stdout, proc.stdout
 
 
+def test_redirect_placement_and_body():
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "late.nomen"
+        page.write_text(
+            ":: First\n\n"
+            "Content before the directive.\n\n"
+            "@redirect|target=/next.nomen|code=301\n\n"
+            ":: Second\n\n"
+            "Content after the directive.\n",
+            encoding="utf-8",
+        )
+        run(["check", str(page), "--strict"], check=True)
+
+        data = json.loads(run(["ast", str(page)], check=True).stdout)
+        assert data["redirect"] == "/next.nomen"
+        assert data["redirect_status"] == 301
+
+        full = run(["render", str(page), "--full"], check=True).stdout
+        assert '<meta http-equiv="refresh" content="0; url=/next.nomen">' in full
+        assert "Content before the directive." in full
+        assert "Content after the directive." in full
+
+        fragment = run(["render", str(page)], check=True).stdout
+        assert "http-equiv" not in fragment
+        assert "Content before the directive." in fragment
+        assert "Content after the directive." in fragment
+
+
 def test_render_meta():
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "meta.nomen"
@@ -582,8 +623,9 @@ def test_static_policy():
             assert status == 403 and body == "Nope\n"
             status, _ = fetch(base + "/missing")
             assert status == 404
-            status, _, headers = fetch_no_redirect(base + "/r.nomen")
+            status, body, headers = fetch_no_redirect(base + "/r.nomen")
             assert status == 301 and headers.get("Location") == "/index.nomen"
+            assert body == ""
             status, _, headers = fetch_no_redirect(base + "/r302.nomen")
             assert status == 302 and headers.get("Location") == "/index.nomen"
         finally:
@@ -882,6 +924,8 @@ def main():
     tests = [
         ("help", test_help),
         ("check example site", test_check_example),
+        ("docs", test_docs),
+        ("readme sync", test_readme_sync),
         ("run example page", test_run_example),
         ("render example page", test_render_example),
         ("table", test_table),
@@ -901,6 +945,7 @@ def main():
         ("module colon syntax", test_module_colon_syntax),
         ("redirect and output file", test_redirect_and_output_file),
         ("redirect codes", test_redirect_codes),
+        ("redirect placement and body", test_redirect_placement_and_body),
         ("render meta", test_render_meta),
         ("user global config", test_user_global_config),
         ("http server", test_server),

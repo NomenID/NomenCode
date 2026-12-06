@@ -1,0 +1,13 @@
+{
+  "cli": 30,
+  "configuration": 70,
+  "conversions": 80,
+  "development": 100,
+  "html": 45,
+  "index": 10,
+  "install": 20,
+  "modules": 60,
+  "server": 90,
+  "syntax": 40,
+  "templates": 50
+}

@@ -1,0 +1,97 @@
+@title Conversions
+@description NomenCode to Markdown, Markdown to NomenCode, and HTML to NomenCode.
+
+:: NomenCode to Markdown
+
+::code
+nomencode md page.nomen
+::end
+
+The document is parsed first, so templates are expanded and modules run.
+Formatting maps to Markdown:
+
+::table
+| NomenCode | Markdown |
+| --- | --- |
+| {code}::{/code} headings | {code}##{/code} headings |
+| {code}{b}{/code} | {code}**bold**{/code} |
+| {code}{i}{/code} | {code}*italic*{/code} |
+| {code}{s}{/code} | {code}~~strikethrough~~{/code} |
+| {code}{code}{/code} | backtick code span |
+| {code}{link:...}{/code} / {code}{url:...}{/code} | {code}[label](target){/code} |
+| {code}{img:...}{/code} | {code}![alt](src){/code} |
+| {code}::*{/code} / {code}::#{/code} | {code}-{/code} / {code}1.{/code} lists |
+| {code}::>{/code} | {code}> {/code} quote |
+| {code}::code{/code} | fenced code block |
+| {code}::table{/code} | pipe table |
+| {code}::html{/code} | raw HTML |
+| {code}::---{/code} | {code}---{/code} |
+::end
+
+{code}{u}{/code}, {code}{mark}{/code}, {code}{sub}{/code}, {code}{sup}{/code}, and {code}{small}{/code} become inline HTML because
+Markdown has no equivalent.
+
+HTML template output and HTML module output are inserted as raw HTML.
+
+:: Markdown to NomenCode
+
+::code
+nomencode from-md page.md
+::end
+
+Supported:
+
+::* ATX headings ({code}#{/code} through {code}######{/code}) and setext headings
+::* Unordered and ordered lists, including nested lists
+::* Block quotes
+::* Fenced and indented code blocks
+::* Horizontal rules
+::* Emphasis, strong emphasis, strikethrough
+::* Inline code spans
+::* Inline links, reference links, images
+::* Autolinks
+::* Backslash escapes
+::* HTML entities
+
+Mapping notes:
+
+::* NomenCode has no level-1 heading, so {code}#{/code} and {code}##{/code} both become {code}::{/code}.
+::* Tables map to {code}::table{/code} blocks; task lists remain paragraph text.
+::* Raw HTML in Markdown is kept; NomenCode renders it through the same allowlist
+  as other HTML in a document.
+::* Reference definitions are removed from the output.
+
+:: HTML to NomenCode
+
+::code
+nomencode from-html page.html
+::end
+
+Common elements map directly:
+
+::table
+| HTML | NomenCode |
+| --- | --- |
+| {code}h1{/code}–{code}h6{/code} | {code}::{/code} through {code}::::::{/code} |
+| {code}p{/code} | paragraph |
+| {code}ul{/code} / {code}ol{/code} / {code}li{/code} | {code}::*{/code} / {code}::#{/code} lists |
+| {code}blockquote{/code} | {code}::>{/code} |
+| {code}pre{/code} / {code}code{/code} | {code}::code{/code} block |
+| {code}strong{/code} / {code}b{/code} | {code}{b}{/code} |
+| {code}em{/code} / {code}i{/code} | {code}{i}{/code} |
+| {code}u{/code}, {code}s{/code}, {code}del{/code}, {code}sub{/code}, {code}sup{/code}, {code}mark{/code}, {code}small{/code} | matching tags |
+| {code}a{/code} | {code}{link:...}{/code} or {code}{url:...}{/code} |
+| {code}img{/code} | {code}{img:...}{/code} |
+| {code}br{/code} | {code}{br}{/code} |
+| {code}hr{/code} | {code}::---{/code} |
+::end
+
+{code}script{/code}, {code}style{/code}, and {code}head{/code} are dropped. Unknown elements are unwrapped.
+{code}table{/code} maps to a {code}::table{/code} block. HTML entities are decoded.
+
+:: Limits
+
+Conversions are best effort. Neither direction can preserve every document.
+Round-tripping through Markdown will lose NomenCode features that Markdown does
+not have, such as template calls that were expanded, custom module output, and
+heading-level distinctions.

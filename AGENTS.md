@@ -88,7 +88,16 @@ object that maps link targets to hrefs; a null value renders a red link.
   a public repository: no internal notes, credentials, hostnames, or absolute
   developer paths.
 - Keep CLI output in English and keep `.nomen` syntax compatible with the user
-  documentation in `README.md`.
+  documentation in `README.nomen` and `docs/*.nomen`.
+
+## Documentation
+
+- User documentation lives in `docs/*.nomen`; `docs/_order.json` sets the order
+  used when the docs are imported into the website.
+- `README.nomen` is the source for the README. `README.md` is generated with
+  `nomencode md README.nomen`; the test suite checks that the two match.
+- `scripts/pages-import.py` turns `docs/*.nomen` into the Markdown wrappers that
+  the Nomen Pages importer accepts.
 
 ## Tests
 

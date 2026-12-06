@@ -1,0 +1,153 @@
+@title Configuration
+@description Config discovery on Windows, Linux, and macOS, plus every supported field.
+
+{code}nomencode.config.json{/code} is optional. Configuration is selected in this order:
+
+::# {code}--config <path>{/code}
+::# The nearest {code}nomencode.config.json{/code} in the input file's directory or a parent
+  directory
+::# The user-global config
+::# The system-global config
+::# Built-in defaults
+
+{code}nomencode config [path]{/code} prints the candidates, the effective file, where it
+came from, and a summary.
+
+:: User-global locations
+
+::table
+| System | Path |
+| --- | --- |
+| Windows | {code}%USERPROFILE%\.nomen\nomencode\config.json{/code} |
+| Linux | {code}$XDG_CONFIG_HOME/nomen/nomencode/config.json{/code}, or {code}$HOME/.config/nomen/nomencode/config.json{/code} |
+| macOS | {code}$HOME/Library/Application Support/nomen/nomencode/config.json{/code}, falling back to {code}$HOME/.config/nomen/nomencode/config.json{/code} |
+::end
+
+:: System-global locations
+
+::table
+| System | Path |
+| --- | --- |
+| Windows | {code}%SystemDrive%\nomen\nomencode\config.json{/code} |
+| Linux | {code}/etc/nomen/nomencode/config.json{/code} |
+| macOS | {code}/Library/Application Support/nomen/nomencode/config.json{/code}, falling back to {code}/etc/nomen/nomencode/config.json{/code} |
+::end
+
+A user-global config is shared by every page the user opens. A system-global
+config is shared by every user on the machine.
+
+Relative template and module paths resolve against the directory containing the
+selected config file. This applies to global configs too: a config at
+{code}~/.nomen/nomencode/config.json{/code} with {code}"paths": ["templates"]{/code} reads
+{code}~/.nomen/nomencode/templates{/code}.
+
+:: Defaults
+
+::table
+| Setting | Default |
+| --- | --- |
+| {code}templates.paths{/code} | {code}["templates"]{/code} |
+| {code}templates.extensions{/code} | {code}[".nomen", ".html"]{/code} |
+| {code}templates.depth{/code} | {code}16{/code} |
+| {code}site.title{/code} | {code}NomenCode{/code} |
+| {code}serve.host{/code} | {code}127.0.0.1{/code} |
+| {code}serve.port{/code} | {code}32919{/code} |
+| {code}serve.index{/code} | {code}["index.nomen", "index.html"]{/code} |
+| {code}serve.static{/code} | {code}true{/code} |
+| {code}serve.static_extensions{/code} | {code}[]{/code} |
+| {code}serve.list{/code} | {code}true{/code} |
+| {code}serve.denied_status{/code} | {code}404{/code} |
+| {code}serve.denied_body{/code} | {code}"Not Found\n"{/code} |
+| {code}serve.redirect_status{/code} | {code}302{/code} |
+::end
+
+:: Complete example
+
+::code json
+{
+  "site": {
+    "title": "Example"
+  },
+  "templates": {
+    "paths": ["templates"],
+    "extensions": [".nomen", ".html"],
+    "prefixes": {"UI:": "ui"},
+    "depth": 16
+  },
+  "modules": {},
+  "symbols": {
+    "-->": "→"
+  },
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 32919,
+    "index": ["index.nomen", "index.html"],
+    "static": true,
+    "static_extensions": [],
+    "list": true,
+    "denied_status": 404,
+    "denied_body": "Not Found\n",
+    "redirect_status": 302
+  }
+}
+::end
+
+{code}--host{/code}, {code}--port{/code}, {code}--static{/code}, {code}--static-ext{/code}, {code}--list{/code}, {code}--deny-status{/code},
+{code}--deny-body{/code}, and {code}--redirect-status{/code} override the {code}serve{/code} section.
+
+:: Fields
+
+::: site
+
+::table
+| Key | Type | Meaning |
+| --- | --- | --- |
+| {code}title{/code} | string | Default page title |
+::end
+
+::: templates
+
+::table
+| Key | Type | Meaning |
+| --- | --- | --- |
+| {code}paths{/code} | array | Template directories |
+| {code}extensions{/code} | array | Extensions to try, in order |
+| {code}prefixes{/code} | object | Name prefix to subdirectory mapping |
+| {code}depth{/code} | number | Maximum template recursion depth, 1–64 |
+::end
+
+::: modules_enabled
+
+Boolean, default {code}false{/code}. Modules configured under {code}modules{/code} are parsed but do
+not run until this is {code}true{/code} or the command line includes {code}--allow-modules{/code}.
+
+::: modules
+
+An object keyed by module name. See <a href="modules">Modules</a>.
+
+::: symbols
+
+An object mapping literal text to replacement text. The longest matching key
+wins. Replacements are plain text.
+
+::: serve
+
+::table
+| Key | Type | Meaning |
+| --- | --- | --- |
+| {code}host{/code} | string | Bind address |
+| {code}port{/code} | number | Port |
+| {code}index{/code} | array | Index files tried for directory requests |
+| {code}static{/code} | boolean or string | {code}true{/code} / {code}"allow"{/code}, or {code}false{/code} / {code}"deny"{/code} / {code}"nomen"{/code} |
+| {code}static_extensions{/code} | array | Extensions served when {code}static{/code} is on; empty means all |
+| {code}list{/code} | boolean | Show directory listings when there is no index |
+| {code}denied_status{/code} | number | Status for denied static requests, 400–599 |
+| {code}denied_body{/code} | string | Body for denied static requests |
+| {code}redirect_status{/code} | number | Default {code}@redirect{/code} status, 301 or 302 |
+::end
+
+:: Invalid configurations
+
+If a config file exists but cannot be read or parsed, the command exits with
+code {code}2{/code} and prints the file and the JSON error. {code}check{/code} and {code}render{/code} do not
+silently fall back to defaults.

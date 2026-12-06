@@ -1,0 +1,121 @@
+@title Server
+@description Preview a directory, with .nomen pages rendered and static files controlled by policy.
+
+::code
+nomencode serve <dir> [--host <host>] [--port <port>]
+::end
+
+The server is single-threaded and intended for local preview, not production.
+
+:: Routing
+
+::* A request for a {code}.nomen{/code} file is parsed and rendered as HTML.
+::* Other files are sent unchanged when the static policy allows them.
+::* A directory request tries the configured index files, then shows a directory
+  listing when listings are enabled.
+::* Extension-less paths try {code}name.nomen{/code}, {code}name/index.nomen{/code}, {code}name.html{/code}, and
+  {code}name/index.html{/code}, skipping candidates the static policy denies.
+
+Defaults come from the {code}serve{/code} section of the configuration:
+
+::code json
+{
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 32919,
+    "index": ["index.nomen", "index.html"],
+    "static": true,
+    "static_extensions": [],
+    "list": true,
+    "denied_status": 404,
+    "denied_body": "Not Found\n",
+    "redirect_status": 302
+  }
+}
+::end
+
+{code}--host{/code}, {code}--port{/code}, {code}--static{/code}, {code}--static-ext{/code}, {code}--list{/code}, {code}--deny-status{/code},
+{code}--deny-body{/code}, and {code}--redirect-status{/code} override the config.
+
+:: Static files
+
+{code}.nomen{/code} documents are always served. {code}serve.static{/code} controls everything else:
+
+::table
+| Value | Behavior |
+| --- | --- |
+| {code}true{/code} / {code}"allow"{/code} | Serve any file in the directory |
+| {code}false{/code} / {code}"deny"{/code} / {code}"nomen"{/code} | Serve only {code}.nomen{/code} documents |
+::end
+
+When {code}serve.static_extensions{/code} is not empty, only files with those extensions
+(and {code}.nomen{/code} documents) are served. Extensions may be written with or without
+the leading dot.
+
+Denied requests return {code}serve.denied_status{/code} and {code}serve.denied_body{/code}. The
+default is {code}404{/code} with {code}Not Found{/code}, which hides the file. Use {code}403{/code} and a message
+when a visible refusal is better.
+
+Directory listings follow the same rules: listings are shown only when
+{code}serve.list{/code} is true and static files are enabled. A directory without an index
+is otherwise denied.
+
+:: Running servers
+
+{code}nomencode open <file>{/code} uses the file's directory as the server root and opens
+the page in the default browser. The Windows installer registers {code}.nomen{/code} files
+for this command; the Linux archives include a desktop entry and MIME type.
+
+If a server for the same directory is already running, {code}open{/code} reuses it and
+opens the page on its port. If another directory is served on the port, {code}open{/code}
+exits with code {code}3{/code} and prints the commands:
+
+::code
+nomencode open "D:\docs\page.nomen" --another
+nomencode open "D:\docs\page.nomen" --restart
+nomencode stop 1234
+::end
+
+{code}--another{/code} keeps the running server and starts the new one on a free port.
+{code}--restart{/code} stops the running server and reuses its port. The file association
+passes {code}--gui{/code}, which shows the same choices in a dialog. Without {code}--gui{/code}, the
+command never prompts.
+
+{code}serve{/code} records its server too. {code}nomencode status{/code} lists every running server
+with its pid, URL, and directory. {code}nomencode stop{/code} stops all of them, or one
+server by pid or {code}--port{/code}.
+
+The records are {code}server-<pid>.json{/code} files next to the user-global config. Set
+{code}NOMENCODE_STATE_DIR{/code} to use another directory.
+
+{code}--no-browser{/code} prints the page URL without launching a browser.
+
+:: Errors and redirects
+
+A page with parse errors returns {code}500{/code} and an HTML page listing diagnostics. A
+page with {code}@redirect{/code} returns {code}302{/code} by default, with a {code}Location{/code} header and
+an empty body. The directive can appear anywhere in the document; the rendered
+body is discarded. It accepts {code}code=301{/code}, {code}code=302{/code}, {code}status={/code}, {code}permanent{/code}, and
+{code}temporary{/code}; {code}serve.redirect_status{/code} sets the default for documents without a
+code.
+
+:: Page metadata
+
+Full pages include {code}generator{/code}, {code}nomencode_version{/code}, {code}nomencode_edition{/code},
+{code}nomencode_language{/code}, {code}description{/code}, {code}og:site_name{/code}, {code}og:title{/code},
+{code}og:description{/code}, {code}og:type{/code}, and {code}nomencode_document{/code}. Pages served over HTTP
+also get {code}og:url{/code} and {code}nomencode_url{/code}.
+
+:: Security
+
+::* Dotfiles and {code}nomencode.config.json{/code} are not served.
+::* Path traversal is rejected; decoded paths must stay under the served root.
+::* Static files can be denied or limited by extension.
+::* No directory execution, CGI, or upload handling exists.
+
+Template and module paths resolve relative to the config directory, not the
+requested URL.
+
+:: Stop
+
+Press Ctrl+C. The accept loop checks for cancellation about twice per second.

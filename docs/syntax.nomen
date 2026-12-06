@@ -1,0 +1,151 @@
+@title Syntax
+@description Block elements, inline formatting, links, directives, and escaping.
+
+NomenCode uses {code}::{/code} at the start of a line for block elements and {code}{...}{/code} inside
+text for inline elements.
+
+:: Blocks
+
+::code text
+:: Heading level 2
+::: Heading level 3
+:::: Heading level 4
+::::: Heading level 5
+:::::: Heading level 6
+
+::* Unordered item
+::** Nested unordered item
+::# Ordered item
+::## Nested ordered item
+
+::> Quote line
+::> Second quote line
+
+::---
+::end
+
+A list item's nesting level is the number of {code}*{/code} or {code}#{/code} characters. Items of a
+different type at the same level start a new list.
+
+A code block runs until {code}::end{/code}:
+
+<pre><code>::code php
+echo &quot;hello&quot;;
+::end</code></pre>
+
+The language name is optional. Code block content is not parsed.
+
+Paragraphs are separated by blank lines. Lines inside one paragraph are joined
+with a space when rendered.
+
+:: Tables
+
+A table runs from {code}::table{/code} to {code}::end{/code}. The first row is the header. An optional
+second row of {code}---{/code} cells sets alignment: {code}:---{/code} left, {code}---:{/code} right, {code}:---:{/code}
+center.
+
+<pre><code>::table
+| Key | Meaning |
+| :--- | ---: |
+| engine | Parser implementation |
+| {code}html{/code} | Allow ::html blocks |
+::end</code></pre>
+
+Cell text uses inline syntax. A {code}|{/code} inside {code}{...}{/code} or {code}{code}...{/code}{/code} does not
+split the cell; a literal pipe is written {code}\|{/code}.
+
+:: HTML
+
+Common structure tags can be written directly. Inline tags sit inside text; a
+block tag alone on a line starts a block that ends at the next blank line.
+{code}script{/code}, event attributes, SVG, MathML, form controls, and {code}javascript:{/code} /
+{code}data:{/code} URLs are removed.
+
+::code text
+<div class="infobox">
+<h3>Infobox</h3>
+<p>Common structure tags and attributes are kept.</p>
+</div>
+
+Press <kbd>Ctrl</kbd> + <kbd>C</kbd>.
+::end
+
+{code}::html ... ::end{/code} is for blocks that contain blank lines. The full tag and
+attribute allowlist, URL rules, inline style list, and examples are in
+<a href="html">HTML</a>.
+
+:: Inline
+
+::table
+| Form | Result |
+| --- | --- |
+| {code}{b}text{/b}{/code} | Bold |
+| {code}{i}text{/i}{/code} | Italic |
+| {code}{u}text{/u}{/code} | Underline |
+| {code}{s}text{/s}{/code} | Strikethrough |
+| <code>\{code\}text\{/code\}</code> | Inline code, content is not parsed |
+| {code}{sub}text{/sub}{/code} | Subscript |
+| {code}{sup}text{/sup}{/code} | Superscript |
+| {code}{mark}text{/mark}{/code} | Highlight |
+| {code}{small}text{/small}{/code} | Small text |
+| {code}{link:/about|About}{/code} | Internal link |
+| {code}{url:https://example.com|Example}{/code} | External link |
+| {code}{img:/logo.png|Logo}{/code} | Image |
+| {code}{br}{/code} | Line break |
+::end
+
+{code}{strong}{/code}, {code}{em}{/code}, and {code}{del}{/code} are aliases for {code}{b}{/code}, {code}{i}{/code}, and {code}{s}{/code}.
+
+Tags can be nested:
+
+::code text
+{b}Bold with {i}italic{/i} inside{/b}
+::end
+
+:: Links
+
+::* {code}/path{/code}, {code}#anchor{/code}, and {code}?query{/code} become links.
+::* {code}plugin:slug{/code} points to {code}/special/plugins#plugin-slug{/code}.
+::* Any other target becomes a red link ({code}span.nc-redlink{/code}).
+
+External links accept {code}http{/code}, {code}https{/code}, {code}mailto{/code}, and relative targets. Other
+schemes are rejected.
+
+:: Escaping
+
+Write a literal brace or other syntax character with a backslash:
+
+::code text
+\{b\} is shown as text.
+::end
+
+{code}<offnomen>...</offnomen>{/code} keeps its content as unparsed text.
+
+Unknown tags and functions produce a warning and remain literal text.
+Unclosed tags also stay literal. {code}--strict{/code} turns warnings into errors.
+
+:: Directives
+
+Directives occupy their own line:
+
+::code text
+@title Page title
+@description A short description
+@redirect|target=/about.nomen
+@redirect|target=/new.nomen|code=301
+@redirect|target=/temporary.nomen|302
+::end
+
+{code}@title{/code} and {code}@description{/code} set page metadata. {code}@redirect{/code}
+can appear on any line of its own; it changes how the page is delivered, not
+what the body contains. Served pages answer with {code}302{/code} by default.
+{code}code=301{/code}, {code}code=302{/code}, {code}status={/code}, {code}permanent{/code}, and {code}temporary{/code}
+select the status; a positional {code}301{/code} or {code}302{/code} after the target also
+works. {code}serve.redirect_status{/code} changes the default.
+{code}render --full{/code} writes a meta refresh instead of a status code; without
+{code}--full{/code} the fragment has no redirect markup.
+
+:: Heading levels
+
+NomenCode has no level-1 heading. The first heading level is {code}::{/code}, which renders
+as {code}h2{/code}. Markdown {code}#{/code} is converted to the same level.

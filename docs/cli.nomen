@@ -1,0 +1,196 @@
+@title Command line
+@description Command reference, options, stdin support, and exit codes.
+
+Every command has its own help page:
+
+::code
+nomencode help <command>
+nomencode <command> --help
+::end
+
+:: Global options
+
+::table
+| Option | Meaning |
+| --- | --- |
+| {code}--config <path>{/code} | Use a specific {code}nomencode.config.json{/code} |
+| {code}--strict{/code} | Treat warnings as errors |
+| {code}--quiet{/code} | Hide warnings and success messages |
+| {code}--full{/code} | Wrap rendered HTML in a complete page |
+| {code}--allow-html{/code} | Pass {code}::html{/code} blocks through without filtering (trusted files only) |
+| {code}-o{/code}, {code}--out <path>{/code} | Write output to a file ({code}-{/code} means stdout) |
+| {code}--host <host>{/code} | Bind address for {code}serve{/code} and {code}open{/code} |
+| {code}--port <port>{/code} | Port for {code}serve{/code} and {code}open{/code} (default 32919) |
+| {code}--no-browser{/code} | Print the page URL without opening a browser ({code}open{/code}) |
+| {code}--another{/code} | Keep a running server and use a free port |
+| {code}--restart{/code} | Stop the server on the port, then start this one |
+| {code}--static <mode>{/code} | {code}allow{/code} or {code}deny{/code} non-{code}.nomen{/code} files |
+| {code}--static-ext <list>{/code} | Comma-separated extensions to allow |
+| {code}--list <on\|off>{/code} | Directory listings (default {code}on{/code}) |
+| {code}--deny-status <n>{/code} | Status for denied files (default {code}404{/code}) |
+| {code}--deny-body <text>{/code} | Body for denied files |
+| {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} |
+| {code}--gui{/code} | Show the conflict dialog instead of printing options ({code}open{/code}) |
+| {code}--force{/code} | Overwrite files for {code}init{/code} |
+::end
+
+Use {code}-{/code} as the input file to read from standard input.
+
+:: check
+
+::code
+nomencode check <file|dir>...
+::end
+
+Parses files or every {code}.nomen{/code} file under a directory. Directories are walked
+recursively; hidden directories, {code}node_modules{/code}, and {code}vendor{/code} are skipped.
+Template files are checked in template mode.
+
+Reports syntax errors, unclosed blocks, unresolved templates, unconfigured
+modules, and warnings. Exit code is {code}1{/code} when errors were found.
+
+:: run
+
+::code
+nomencode run <file>
+::end
+
+Parses and renders once, executing templates and modules. Prints block and
+inline counts, template and module counts, elapsed time, and diagnostics. The
+rendered HTML is discarded.
+
+:: render
+
+::code
+nomencode render <file> [--full] [-o <path>]
+::end
+
+Writes HTML. Without {code}--full{/code}, the output is a fragment and {code}@redirect{/code} leaves no
+markup. With {code}--full{/code}, it is a complete page with a title, the NomenCode meta tags,
+and a small default stylesheet; {code}@redirect{/code} adds a meta refresh, not a status
+code.
+
+::code
+nomencode render index.nomen --full -o index.html
+::end
+
+:: ast
+
+::code
+nomencode ast <file> [-o <path>]
+::end
+
+Prints the syntax tree as JSON. Template and module nodes appear in the tree but
+are not executed.
+
+:: md
+
+::code
+nomencode md <file> [-o <path>]
+::end
+
+Renders the document as Markdown. Templates are expanded and modules run.
+Formatting maps to Markdown where possible; the rest becomes inline HTML.
+
+:: from-md
+
+::code
+nomencode from-md <file> [-o <path>]
+::end
+
+Converts Markdown to NomenCode. The result is written to stdout or the output
+file. See <a href="conversions">Conversions</a> for the mapping.
+
+:: from-html
+
+::code
+nomencode from-html <file> [-o <path>]
+::end
+
+Converts HTML to NomenCode. {code}script{/code}, {code}style{/code}, and {code}head{/code} are dropped; unknown
+elements are unwrapped.
+
+:: serve
+
+::code
+nomencode serve <dir> [--host <host>] [--port <port>]
+                [--another | --restart] [--static allow|deny]
+                [--static-ext <.ext,...>] [--list on|off]
+                [--deny-status <n>] [--deny-body <text>]
+::end
+
+Serves a directory over HTTP. {code}.nomen{/code} files are rendered; other files follow
+the static policy. The defaults come from the {code}serve{/code} section of the
+configuration. See <a href="server">Server</a>.
+
+When the port is taken by another NomenCode server, the command prints
+{code}--another{/code}, {code}--restart{/code}, and {code}--port{/code} and exits with code {code}3{/code}.
+
+:: open
+
+::code
+nomencode open <file> [--host <host>] [--port <port>] [--no-browser]
+               [--another | --restart] [--gui]
+::end
+
+Serves the file's directory and opens the page in the default browser. A
+running server for the same directory is reused. A server for another directory
+on the port produces the same exit code {code}3{/code} and options as {code}serve{/code}.
+
+{code}--another{/code} and {code}--restart{/code} choose the conflict action without a prompt.
+{code}--gui{/code} shows a dialog with the three choices; the file association uses it.
+{code}--no-browser{/code} prints the page URL instead of opening a browser.
+
+:: stop
+
+::code
+nomencode stop [pid] [--port <port>]
+::end
+
+Stops every running server, or one server by pid or port.
+
+:: status
+
+::code
+nomencode status
+::end
+
+Lists running servers with their pid, URL, and served directory.
+
+:: config
+
+::code
+nomencode config [path]
+::end
+
+Prints the user-global and system-global candidates, the effective config file,
+where it came from, template directories, and module and symbol counts. This is
+the quickest way to diagnose configuration discovery.
+
+:: init
+
+::code
+nomencode init [dir] [--force]
+::end
+
+Writes a starter {code}nomencode.config.json{/code} in the current or given directory.
+Without {code}--force{/code}, an existing file is left alone.
+
+:: version
+
+::code
+nomencode version
+::end
+
+Prints the version number.
+
+:: Exit codes
+
+::table
+| Code | Meaning |
+| --- | --- |
+| {code}0{/code} | Success |
+| {code}1{/code} | Parse, render, or validation errors |
+| {code}2{/code} | Usage error, configuration error, or I/O failure |
+| {code}3{/code} | A NomenCode server is already using the port; choose {code}--another{/code} or {code}--restart{/code} |
+::end

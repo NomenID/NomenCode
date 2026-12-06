@@ -1159,8 +1159,6 @@ static void parse_directive(NcParser *p, NcDoc *doc, const char *name, size_t na
         }
         if (!target || !target[0]) {
             nc_diag_error(p, line, 1, "@redirect needs a target");
-        } else if (doc->blocks) {
-            nc_diag_error(p, line, 1, "@redirect must come before any content");
         } else {
             doc->redirect = target;
             doc->redirect_status = status;

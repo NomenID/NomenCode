@@ -1,0 +1,149 @@
+@title Modules
+@description Run external programs as parser extensions, with three trigger types and a JSON protocol.
+
+Modules let NomenCode call an external command during parsing. The command can
+be written in any language that is installed on the machine.
+
+Modules do not run unless the config sets {code}"modules_enabled": true{/code} or the
+command line includes {code}--allow-modules{/code}. {code}--safe{/code} ignores the config file and
+disables both modules and file templates.
+
+:: Configuration
+
+::code json
+{
+  "modules_enabled": true,
+  "modules": {
+    "upper": {
+      "command": ["python", "modules/upper.py"],
+      "language": "python",
+      "output": "text"
+    },
+    "emoji": {
+      "command": ["node", "modules/emoji.js"],
+      "language": "js",
+      "output": "html",
+      "trigger": {
+        "type": "pattern",
+        "pattern": ":*:",
+        "allow": "a-z0-9_+-"
+      }
+    },
+    "notice": {
+      "command": ["node", "modules/notice.js"],
+      "output": "html",
+      "trigger": {
+        "type": "line",
+        "prefix": "!! "
+      }
+    }
+  }
+}
+::end
+
+The working directory is the directory containing the active config file.
+Relative script paths work as written.
+
+{code}command{/code} may be an array or a string. The array form is preferred: it avoids
+shell quoting. A string runs through {code}cmd.exe /c{/code} on Windows and {code}/bin/sh -c{/code}
+elsewhere.
+
+{code}timeout_ms{/code} defaults to 5000 and is clamped to 100–600000.
+
+:: Triggers
+
+::table
+| Type | Invocation |
+| --- | --- |
+| {code}function{/code} (default) | {code}{{#upper|hello}}{/code} or {code}{{#upper:hello}}{/code} |
+| {code}pattern{/code} | Inline text matching a pattern with one {code}*{/code}, such as {code}:smile:{/code} |
+| {code}line{/code} | A line starting with {code}trigger.prefix{/code}, such as {code}!! text{/code} |
+::end
+
+For function triggers, the first argument may follow the module name with {code}:{/code}.
+Remaining arguments are separated by {code}|{/code}. {code}{{#upper:hello|again}}{/code} passes two
+arguments.
+
+Pattern triggers match the text between the parts around {code}*{/code}. The {code}*{/code} part must
+be 1–64 characters and must satisfy {code}allow{/code}. If {code}allow{/code} is omitted, any
+non-whitespace bytes are accepted.
+
+:: Input
+
+The command receives one JSON object on standard input:
+
+::code json
+{
+  "module": "emoji",
+  "trigger": "pattern",
+  "match": "smile",
+  "text": ":smile:",
+  "args": ["hello", "again"],
+  "named": {"mode": "short"},
+  "page": {
+    "title": "Page title",
+    "path": "/path/to/page.nomen"
+  }
+}
+::end
+
+{code}match{/code} is the wildcard part for pattern triggers, or empty for other triggers.
+{code}text{/code} is the full matched text for pattern and line triggers.
+{code}args{/code} contains all argument values in order; {code}named{/code} contains the named ones.
+
+:: Output
+
+The command writes its result to standard output. It may be plain text or a JSON
+object:
+
+::code json
+{"html": "<span class=\"emoji\">smile</span>"}
+::end
+
+Accepted JSON keys are {code}html{/code}, {code}text{/code}, {code}nomen{/code}, and {code}markdown{/code}. If the output is
+not JSON, the module's {code}output{/code} setting decides how to read it:
+
+::table
+| {code}output{/code} | Meaning |
+| --- | --- |
+| {code}text{/code} (default) | Escaped text |
+| {code}html{/code} | Raw HTML |
+| {code}nomen{/code} | Parsed as NomenCode |
+| {code}markdown{/code} | Converted to NomenCode, then parsed |
+::end
+
+A non-zero exit status or a timeout becomes an error diagnostic.
+
+:: Example: uppercase
+
+{code}modules/upper.py{/code}:
+
+::code python
+import json
+import sys
+
+request = json.load(sys.stdin)
+value = ""
+if request.get("args"):
+    value = request["args"][0]
+print(json.dumps({"text": value.upper()}))
+::end
+
+Use it with {code}{{#upper|hello}}{/code} or {code}{{#upper:hello}}{/code}.
+
+:: Declarative replacements
+
+For fixed text replacements, {code}symbols{/code} avoids starting a process. It runs during
+inline parsing, before modules and {code}{tag}{/code} handling. The longest matching key
+wins, and the replacement is plain text:
+
+::code json
+{
+  "symbols": {
+    "-->": "→",
+    "<->": "↔"
+  }
+}
+::end
+
+Use a module when the replacement needs arguments, page context, or code.

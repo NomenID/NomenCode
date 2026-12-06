@@ -1,0 +1,672 @@
+<h1>NomenCode</h1>
+
+<img src="assets/brand/nomencode.svg" width="72" height="72" alt="NomenCode icon">
+
+{url:https://github.com/NomenID/NomenCode/actions/workflows/ci.yml|{img:https://github.com/NomenID/NomenCode/actions/workflows/ci.yml/badge.svg|CI}}
+
+A C11 implementation of the NomenCode content language, with a command-line
+toolchain and a small web server. NomenCode documents use the {code}.nomen{/code} extension.
+
+The core syntax is the native NomenCode syntax: {code}{tag}{/code} for inline formatting and
+{code}::{/code} for block elements. This implementation adds templates, external modules,
+document directives, converters, and a development server.
+
+::code
+.nomen source
+   |
+   +-- parser ------ syntax tree ------ HTML
+   |                              \---- Markdown
+   +-- converters: Markdown -> NomenCode, HTML -> NomenCode
+   +-- modules: external commands called over JSON stdin/stdout
+   +-- server: renders .nomen, serves other files unchanged
+::end
+
+:: Documentation
+
+The full reference is kept in <a href="docs/index.nomen"><code>docs/</code></a> and published at
+{url:https://nomenid.org/w/nomencode|https://nomenid.org/w/nomencode}.
+
+::* <a href="docs/install.nomen">Installation</a>
+::* <a href="docs/cli.nomen">Command line</a>
+::* <a href="docs/syntax.nomen">Syntax</a>
+::* <a href="docs/html.nomen">HTML</a>
+::* <a href="docs/templates.nomen">Templates</a>
+::* <a href="docs/modules.nomen">Modules</a>
+::* <a href="docs/configuration.nomen">Configuration</a>
+::* <a href="docs/conversions.nomen">Conversions</a>
+::* <a href="docs/server.nomen">Server</a>
+::* <a href="docs/development.nomen">Development</a>
+
+:: Platforms
+
+Windows, Linux, and macOS are supported from the same source. CI builds and runs
+the test suite on all three.
+
+:: Build
+
+Windows, from a normal command prompt:
+
+::code
+build.bat
+::end
+
+This writes {code}build\nomencode.exe{/code} and the GUI launcher
+{code}build\nomencode-open.exe{/code}. The script locates Visual Studio through {code}vswhere{/code}.
+
+Windows releases also provide a setup executable that installs the program,
+documentation, examples, and license texts, plus a single-file portable
+executable. The setup registers {code}.nomen{/code} files with NomenCode through a small
+launcher, so double-clicking a document does not open a console window.
+
+Release binaries are published on {url:https://dl.caellab.com/file/nomencode/|https://dl.caellab.com/file/nomencode/} and
+mirrored on {url:https://github.com/NomenID/NomenCode/releases|https://github.com/NomenID/NomenCode/releases}.
+
+All platforms, with CMake:
+
+::code
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+::end
+
+The binary is {code}build/nomencode{/code} on Linux and macOS, and
+{code}build/Release/nomencode.exe{/code} with a multi-config Visual Studio generator.
+
+Linux and macOS can also use the Makefile:
+
+::code
+make
+::end
+
+The source is C11 and has no third-party dependencies.
+
+:: Commands
+
+::code
+nomencode check <file|dir>...        Validate syntax and references
+nomencode run <file>                 Parse and render once, report result
+nomencode render <file> [--full]     Render NomenCode to HTML
+nomencode ast <file>                 Print the syntax tree as JSON
+nomencode md <file>                  Convert NomenCode to Markdown
+nomencode from-md <file>             Convert Markdown to NomenCode
+nomencode from-html <file>           Convert HTML to NomenCode
+nomencode serve <dir>                Serve a directory over HTTP
+nomencode open <file>                Serve and open a document in a browser
+nomencode stop [pid]                 Stop one server, or all of them
+nomencode status                     List running servers
+nomencode config [path]              Show the effective configuration
+nomencode init [dir]                 Write a starter nomencode.config.json
+nomencode help [command]             Show help for a command
+nomencode version                    Print the version
+::end
+
+Options:
+
+::table
+| Option | Meaning |
+| --- | --- |
+| {code}--config <path>{/code} | Use a specific {code}nomencode.config.json{/code} |
+| {code}--strict{/code} | Treat warnings as errors |
+| {code}--quiet{/code} | Hide warnings and success messages |
+| {code}--full{/code} | Wrap rendered HTML in a complete page |
+| {code}-o{/code}, {code}--out <path>{/code} | Write output to a file ({code}-{/code} means stdout) |
+| {code}--host <host>{/code} | Bind address for {code}serve{/code} and {code}open{/code} |
+| {code}--port <port>{/code} | Port for {code}serve{/code} and {code}open{/code} (default 32919) |
+| {code}--no-browser{/code} | Print the page URL without opening a browser ({code}open{/code}) |
+| {code}--gui{/code} | Show the conflict dialog instead of printing options ({code}open{/code}) |
+| {code}--another{/code} | Keep a running server and use a free port |
+| {code}--restart{/code} | Stop the server on the port, then start this one |
+| {code}--static <mode>{/code} | {code}allow{/code} or {code}deny{/code} non-{code}.nomen{/code} files |
+| {code}--static-ext <list>{/code} | Comma-separated extensions to allow, such as {code}.css,.png{/code} |
+| {code}--list <on\|off>{/code} | Directory listings (default {code}on{/code}) |
+| {code}--deny-status <n>{/code} | Status for denied files (default {code}404{/code}) |
+| {code}--deny-body <text>{/code} | Body for denied files |
+| {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} (default {code}302{/code}) |
+| {code}--force{/code} | Overwrite files for {code}init{/code} |
+| {code}--safe{/code} | Ignore config files; disable templates and modules |
+| {code}--allow-modules{/code} | Run modules configured in the config file |
+| {code}--allow-html{/code} | Pass {code}::html{/code} blocks through without filtering (trusted files only) |
+| {code}--links <path>{/code} | JSON map from link target to href ({code}render{/code}) |
+::end
+
+Use {code}-{/code} as the input file to read from standard input.
+
+{code}check{/code} walks directories recursively, skips hidden directories and
+{code}node_modules{/code} / {code}vendor{/code}, and validates every {code}.nomen{/code} file it finds. Template
+directories are parsed in template mode, so {code}{{{parameter}}}{/code} is accepted there.
+
+:: Syntax
+
+::: Blocks
+
+::code text
+:: Heading level 2
+::: Heading level 3
+:::: Heading level 4
+::::: Heading level 5
+:::::: Heading level 6
+
+::* Unordered item
+::** Nested unordered item
+::# Ordered item
+::## Nested ordered item
+
+::> Quote line
+::> Second quote line
+
+::---
+::end
+
+A code block runs until {code}::end{/code}:
+
+<pre><code>::code php
+echo &quot;hello&quot;;
+::end</code></pre>
+
+Paragraphs are separated by blank lines. Lines inside a paragraph are joined
+with a space when rendered.
+
+A table runs from {code}::table{/code} to {code}::end{/code}. The first row is the header; an optional
+second row of {code}---{/code} cells sets alignment ({code}:---{/code} left, {code}---:{/code} right, {code}:---:{/code}
+center). Cell text uses the normal inline syntax, and a literal {code}|{/code} is written
+{code}\|{/code}:
+
+<pre><code>::table
+| Key | Meaning |
+| :--- | ---: |
+| engine | Parser implementation |
+| {code}html{/code} | Allow ::html blocks |
+::end</code></pre>
+
+Common HTML can be written directly. A block-level tag alone on a line starts an
+HTML block and ends at the next blank line; {code}pre{/code} ends at {code}</pre>{/code} and comments
+end at {code}-->{/code}. Inline tags stay inside normal text. {code}::html{/code} ... {code}::end{/code} is the
+explicit form for blocks that contain blank lines.
+
+Both forms pass through a tag and attribute allowlist. {code}script{/code}, {code}style{/code},
+iframes, form controls, SVG, MathML, event attributes, and {code}javascript:{/code} /
+{code}data:{/code} URLs are removed. {code}--allow-html{/code} passes {code}::html{/code} contents through
+unchanged for trusted local files.
+
+<pre><code>::html
+&lt;div class=&quot;infobox&quot;&gt;
+&lt;h3&gt;Infobox&lt;/h3&gt;
+&lt;p&gt;Kept because the elements are on the allowlist.&lt;/p&gt;
+&lt;/div&gt;
+::end</code></pre>
+
+::: Inline
+
+::table
+| Form | Result |
+| --- | --- |
+| {code}{b}text{/b}{/code} | Bold |
+| {code}{i}text{/i}{/code} | Italic |
+| {code}{u}text{/u}{/code} | Underline |
+| {code}{s}text{/s}{/code} | Strikethrough |
+| <code>\{code\}text\{/code\}</code> | Inline code, content is not parsed |
+| {code}{sub}text{/sub}{/code} / {code}{sup}text{/sup}{/code} | Subscript / superscript |
+| {code}{mark}text{/mark}{/code} | Highlight |
+| {code}{small}text{/small}{/code} | Small text |
+| {code}{link:/about|About}{/code} | Internal link |
+| {code}{url:https://example.com|Example}{/code} | External link |
+| {code}{img:/logo.png|Logo}{/code} | Image |
+| {code}{br}{/code} | Line break |
+::end
+
+{code}{b}{/code}, {code}{strong}{/code}, {code}{i}{/code}, {code}{em}{/code}, {code}{s}{/code}, and {code}{del}{/code} are aliases.
+
+Literal braces are written with a backslash: {code}\{b}{/code}. {code}<offnomen>...</offnomen>{/code}
+keeps its content as text. Unregistered tags and functions produce a warning and
+stay as literal text.
+
+Internal link targets:
+
+::* {code}/path{/code}, {code}#anchor{/code}, and {code}?query{/code} become links.
+::* {code}plugin:slug{/code} points to {code}/special/plugins#plugin-slug{/code}.
+::* Any other target becomes a red link ({code}span.nc-redlink{/code}).
+
+External links accept {code}http{/code}, {code}https{/code}, {code}mailto{/code}, and relative targets. Other
+schemes are rejected.
+
+::: Directives
+
+Directives occupy their own line:
+
+::code text
+@title Page title
+@description A short description
+@redirect|target=/about.nomen
+@redirect|target=/new.nomen|code=301
+@redirect|target=/temporary.nomen|302
+::end
+
+{code}@redirect{/code} can appear on any line of its own; it changes how the page is
+delivered, not what the body contains. Served pages answer with {code}302{/code} by
+default. {code}code=301{/code}, {code}code=302{/code}, {code}status={/code}, {code}permanent{/code}, and {code}temporary{/code} select the
+status; a positional {code}301{/code} or {code}302{/code} after the target also works. The
+{code}serve.redirect_status{/code} setting changes the default for documents without an
+explicit code. {code}render --full{/code} writes a meta refresh instead of a status code;
+without {code}--full{/code} the fragment has no redirect markup.
+
+:: Templates
+
+A template invocation uses double braces:
+
+::code text
+{{Card|title=Hello|body=Some {b}content{/b}.}}
+::end
+
+Arguments are positional or {code}key=value{/code}, separated by {code}|{/code}. A template body can
+read them with triple braces, including defaults:
+
+::code text
+:: {{{title}}}
+{{{body|No body supplied.}}}
+::end
+
+Template files live in the directories listed in {code}templates.paths{/code}, with the
+extensions in {code}templates.extensions{/code} tried in order:
+
+::code json
+{
+  "templates": {
+    "paths": ["templates"],
+    "extensions": [".nomen", ".html"],
+    "prefixes": {
+      "UI:": "ui"
+    }
+  }
+}
+::end
+
+::* Relative paths resolve against the directory containing the config file.
+  Absolute paths are accepted.
+::* {code}{{Card}}{/code} looks for {code}templates/Card.nomen{/code}, then {code}templates/Card.html{/code}.
+::* {code}{{UI:Button}}{/code} resolves the {code}UI:{/code} prefix to the {code}ui{/code} subdirectory, so it
+  looks for {code}templates/ui/Button.nomen{/code}.
+::* {code}.nomen{/code} templates are parsed as NomenCode. {code}.html{/code} templates are inserted as
+  raw HTML, and their parameters are HTML-escaped.
+::* Template recursion is limited by {code}templates.depth{/code} (default 16).
+
+:: Modules
+
+A module runs an external command. The command receives one JSON object on
+standard input and writes its result on standard output. The working directory
+is the directory containing {code}nomencode.config.json{/code}, so relative script paths
+work as written.
+
+Modules are off by default. Add {code}"modules_enabled": true{/code} to the config, or pass
+{code}--allow-modules{/code} on the command line. {code}--safe{/code} ignores config files and never
+starts modules or expands file templates.
+
+::code json
+{
+  "modules_enabled": true,
+  "modules": {
+    "upper": {
+      "command": ["python", "modules/upper.py"],
+      "language": "python",
+      "output": "text"
+    },
+    "emoji": {
+      "command": ["node", "modules/emoji.js"],
+      "language": "js",
+      "output": "html",
+      "trigger": {
+        "type": "pattern",
+        "pattern": ":*:",
+        "allow": "a-z0-9_+-"
+      }
+    },
+    "notice": {
+      "command": ["node", "modules/notice.js"],
+      "output": "html",
+      "trigger": {
+        "type": "line",
+        "prefix": "!! "
+      }
+    }
+  }
+}
+::end
+
+::: Triggers
+
+::table
+| {code}trigger.type{/code} | Invocation |
+| --- | --- |
+| {code}function{/code} (default) | {code}{{#upper|hello}}{/code} or {code}{{#upper:hello}}{/code} |
+| {code}pattern{/code} | Inline text matching a pattern with one {code}*{/code}, e.g. {code}:smile:{/code} |
+| {code}line{/code} | A line starting with {code}trigger.prefix{/code}, e.g. {code}!! text{/code} |
+::end
+
+For function triggers, the first argument may follow the module name with {code}:{/code},
+and the remaining arguments are separated by {code}|{/code}. {code}{{#upper:hello|again}}{/code}
+passes two arguments.
+
+Pattern triggers only match characters allowed by {code}allow{/code}. If {code}allow{/code} is omitted,
+the {code}*{/code} part may contain any non-whitespace bytes up to 64 characters.
+
+::: Protocol
+
+Input:
+
+::code json
+{
+  "module": "emoji",
+  "trigger": "pattern",
+  "match": "smile",
+  "text": ":smile:",
+  "args": ["hello", "again"],
+  "named": {"mode": "short"},
+  "page": {
+    "title": "Page title",
+    "path": "/path/to/page.nomen"
+  }
+}
+::end
+
+Output can be plain text or a JSON object:
+
+::code json
+{"html": "<span class=\"emoji\">😄</span>"}
+::end
+
+Accepted JSON keys are {code}html{/code}, {code}text{/code}, {code}nomen{/code}, and {code}markdown{/code}. If the output is
+not JSON, the module's {code}output{/code} setting decides how to read it:
+
+::table
+| {code}output{/code} | Meaning |
+| --- | --- |
+| {code}text{/code} (default) | Escaped text |
+| {code}html{/code} | Raw HTML |
+| {code}nomen{/code} | Parsed as NomenCode |
+| {code}markdown{/code} | Converted to NomenCode, then parsed |
+::end
+
+{code}command{/code} may be a string. In that case it runs through {code}cmd.exe /c{/code} on Windows
+and {code}/bin/sh -c{/code} elsewhere. Prefer the array form; it avoids shell quoting.
+
+{code}timeout_ms{/code} defaults to 5000 and is clamped to 100–600000.
+
+A module that exits with a non-zero status, or exceeds its timeout, becomes an
+error diagnostic.
+
+::: Declarative replacements
+
+{code}symbols{/code} maps literal text to replacement text. It runs during inline parsing,
+before modules and before {code}{tag}{/code} handling. The longest matching key wins, and
+replacements are plain text:
+
+::code json
+{
+  "symbols": {
+    "-->": "→",
+    "<->": "↔"
+  }
+}
+::end
+
+Use a module when the replacement needs arguments, page context, or code.
+
+:: Configuration
+
+{code}nomencode.config.json{/code} is optional. Configuration is selected in this order:
+
+::# {code}--config <path>{/code}
+::# The nearest {code}nomencode.config.json{/code} in the input file's directory or a parent
+  directory
+::# The user-global config
+::# The system-global config
+
+{code}nomencode config [path]{/code} prints the effective path, where it came from, the
+template directories, and the module and symbol counts.
+
+User-global locations:
+
+::table
+| System | Path |
+| --- | --- |
+| Windows | {code}%USERPROFILE%\.nomen\nomencode\config.json{/code} |
+| Linux | {code}$XDG_CONFIG_HOME/nomen/nomencode/config.json{/code}, or {code}$HOME/.config/nomen/nomencode/config.json{/code} |
+| macOS | {code}$HOME/Library/Application Support/nomen/nomencode/config.json{/code}, falling back to {code}$HOME/.config/nomen/nomencode/config.json{/code} |
+::end
+
+System-global locations:
+
+::table
+| System | Path |
+| --- | --- |
+| Windows | {code}%SystemDrive%\nomen\nomencode\config.json{/code} |
+| Linux | {code}/etc/nomen/nomencode/config.json{/code} |
+| macOS | {code}/Library/Application Support/nomen/nomencode/config.json{/code}, falling back to {code}/etc/nomen/nomencode/config.json{/code} |
+::end
+
+Relative template and module paths resolve against the directory containing the
+selected config file. Without any config file, the defaults are:
+
+::table
+| Setting | Default |
+| --- | --- |
+| {code}templates.paths{/code} | {code}["templates"]{/code} |
+| {code}templates.extensions{/code} | {code}[".nomen", ".html"]{/code} |
+| {code}templates.depth{/code} | {code}16{/code} |
+| {code}site.title{/code} | {code}NomenCode{/code} |
+| {code}serve.host{/code} | {code}127.0.0.1{/code} |
+| {code}serve.port{/code} | {code}32919{/code} |
+| {code}serve.index{/code} | {code}["index.nomen", "index.html"]{/code} |
+| {code}serve.static{/code} | {code}true{/code} |
+| {code}serve.static_extensions{/code} | {code}[]{/code} (all files) |
+| {code}serve.list{/code} | {code}true{/code} |
+| {code}serve.denied_status{/code} | {code}404{/code} |
+| {code}serve.denied_body{/code} | {code}"Not Found\n"{/code} |
+| {code}serve.redirect_status{/code} | {code}302{/code} |
+::end
+
+A complete configuration:
+
+::code json
+{
+  "site": {
+    "title": "Example"
+  },
+  "templates": {
+    "paths": ["templates"],
+    "extensions": [".nomen", ".html"],
+    "prefixes": {"UI:": "ui"},
+    "depth": 16
+  },
+  "modules": {},
+  "symbols": {
+    "-->": "→"
+  },
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 32919,
+    "index": ["index.nomen", "index.html"],
+    "static": true,
+    "static_extensions": [],
+    "list": true,
+    "denied_status": 404,
+    "denied_body": "Not Found\n",
+    "redirect_status": 302
+  }
+}
+::end
+
+Command-line {code}--host{/code}, {code}--port{/code}, {code}--static{/code}, {code}--static-ext{/code}, {code}--list{/code},
+{code}--deny-status{/code}, {code}--deny-body{/code}, and {code}--redirect-status{/code} override the {code}serve{/code}
+section.
+
+:: Server
+
+{code}nomencode serve examples/site{/code} starts a development server:
+
+::* A request for a {code}.nomen{/code} file parses and renders it as a page.
+::* Other files are sent unchanged when the static policy allows them.
+::* A directory request uses the configured index files, or shows a directory
+  listing when no index exists and listings are enabled.
+::* Extension-less paths try {code}name.nomen{/code}, {code}name/index.nomen{/code}, {code}name.html{/code}, and
+  {code}name/index.html{/code}, skipping candidates the static policy denies.
+::* Dotfiles and {code}nomencode.config.json{/code} are not served. Path traversal is
+  rejected.
+::* A page with parse errors returns {code}500{/code} and an HTML page listing diagnostics.
+::* A page with {code}@redirect{/code} returns {code}301{/code} or {code}302{/code} with a {code}Location{/code} header.
+
+::: Static files
+
+{code}serve.static{/code} controls everything except {code}.nomen{/code} documents:
+
+::table
+| Value | Behavior |
+| --- | --- |
+| {code}true{/code} / {code}"allow"{/code} | Serve any file in the directory |
+| {code}false{/code} / {code}"deny"{/code} / {code}"nomen"{/code} | Serve only {code}.nomen{/code} documents |
+::end
+
+When {code}serve.static_extensions{/code} is not empty, only those extensions (and {code}.nomen{/code}
+documents) are served.
+
+The command line accepts {code}--static allow|deny{/code}, {code}--static-ext .css,.png{/code}, and
+{code}--list on|off{/code}. A denied request uses {code}serve.denied_status{/code} (default {code}404{/code}) and
+{code}serve.denied_body{/code}; set them to {code}403{/code} and a message when a visible refusal is
+better than hiding the file.
+
+Directories without an index follow the same rules: listings are shown only when
+{code}serve.list{/code} is true and static files are enabled, otherwise the request is
+denied. This keeps a static-only build from exposing a file listing.
+
+::: Running servers
+
+{code}nomencode open <file>{/code} serves the file's directory and opens the page in the
+default browser. The default port is 32919.
+
+If a server for the same directory is already running, {code}open{/code} reuses it and
+opens the page on its port. If another directory is served on the port, {code}open{/code}
+exits with code {code}3{/code} and prints the options:
+
+::code
+nomencode open "D:\docs\page.nomen" --another
+nomencode open "D:\docs\page.nomen" --restart
+nomencode stop 1234
+::end
+
+{code}--another{/code} keeps the running server and starts the new one on a free port.
+{code}--restart{/code} stops the running server and reuses its port. When the file
+association launches {code}open{/code} ({code}--gui{/code}), the same three choices appear in a
+dialog; the command line never prompts.
+
+{code}serve{/code} records its server too, so {code}nomencode status{/code} lists every running
+server with its pid, URL, and directory, and {code}nomencode stop{/code} accepts an
+optional pid or {code}--port{/code}. State files live next to the user-global config
+({code}server-<pid>.json{/code} under the same directory, or {code}NOMENCODE_STATE_DIR{/code}).
+
+::: Page metadata
+
+Full pages include {code}generator{/code}, {code}nomencode_version{/code}, {code}nomencode_edition{/code},
+{code}nomencode_language{/code}, {code}description{/code}, {code}og:site_name{/code}, {code}og:title{/code},
+{code}og:description{/code}, {code}og:type{/code}, and {code}nomencode_document{/code}. Pages served over HTTP
+also get {code}og:url{/code} and {code}nomencode_url{/code} for the requested address.
+
+The server is single-threaded and intended for local preview, not production.
+
+The Windows installer registers NomenCode for {code}.nomen{/code} files, so double-clicking
+a file opens it without a console window. The Linux archives include a desktop
+entry and MIME type for the same behavior; see <a href="docs/install.nomen">Installation</a>.
+
+:: Conversions
+
+{code}md{/code} renders the parsed document as Markdown. Templates are expanded, modules
+run, and formatting maps to {code}**{/code}, {code}*{/code}, {code}~~{/code}, backtick code spans, links, images,
+lists, quotes, and fenced code. Constructs without a Markdown equivalent use
+inline HTML ({code}<u>{/code}, {code}<mark>{/code}, {code}<sub>{/code}, {code}<sup>{/code}, {code}<small>{/code}).
+
+{code}from-md{/code} and {code}from-html{/code} are best-effort:
+
+::* Markdown headings map to NomenCode headings. Because NomenCode has no level-1
+  heading, {code}#{/code} and {code}##{/code} both become {code}::{/code}.
+::* Markdown tables map to {code}::table{/code} blocks; task lists still remain paragraph
+  text.
+::* HTML {code}table{/code} maps to a {code}::table{/code} block.
+::* Unknown HTML elements are unwrapped. {code}script{/code}, {code}style{/code}, and {code}head{/code} are
+  dropped.
+::* HTML entities are decoded.
+::* Neither converter can represent every document exactly.
+
+:: Project layout
+
+::code
+src/
+  main.c        command line entry point
+  parser.c      blocks, inline syntax, diagnostics
+  config.c      nomencode.config.json and template lookup
+  template.c    template and module expansion
+  render_html.c HTML renderer
+  render_md.c   Markdown renderer
+  ast.c         JSON syntax tree
+  from_md.c     Markdown -> NomenCode
+  from_html.c   HTML -> NomenCode
+  server.c      static file server and page rendering
+  state.c       running-server records for open, stop, and status
+  open.c        opens a document in a browser and stops those servers
+  version.h     tool, language, and edition strings
+  json.c        JSON parser and writer
+  util.c        memory, strings, paths, UTF-8
+  platform.c    files, directories, processes, clock
+  win/          Windows GUI launcher for .nomen files
+examples/site/  runnable example with templates and modules
+assets/brand/   icon source (SVG, PNG, ICO)
+installer/      Inno Setup script for the Windows installer
+docs/           documentation sources (also published online)
+tests/run.py    integration tests
+CMakeLists.txt  CMake build for all platforms
+LICENSES/       GPLv2 and GPLv3 texts
+AGENTS.md       build and contribution notes for coding agents
+::end
+
+:: Library use
+
+The command-line tool is a thin wrapper around the same API. A minimal host
+program links the files in {code}src/{/code} and uses {code}config.h{/code}, {code}parser.h{/code}, and
+{code}render.h{/code}:
+
+::code c
+NcArena arena;
+nc_arena_init(&arena);
+
+NcConfig *cfg = nc_config_defaults(&arena, ".");
+NcParser *p = nc_parser_new(&arena, cfg, "page.nomen");
+NcDoc *doc = nc_parse(p, source, strlen(source));
+char *html = nc_render_html(p, doc, 1);
+
+fputs(html, stdout);
+free(html);
+nc_arena_free(&arena);
+::end
+
+All parser, configuration, and syntax-tree allocations live in the arena and are
+released together. Rendered output is a separately allocated string.
+
+:: Tests
+
+::code
+python tests/run.py
+::end
+
+The suite covers the example site, HTML/Markdown conversion, syntax errors,
+strict mode, template recursion, configuration discovery, static policy, server
+conflicts, and the HTTP server.
+Set {code}NC_BIN{/code} to test a different binary. GitHub Actions runs the same suite on
+Ubuntu, macOS, and Windows.
+
+:: License
+
+NomenCode is dual-licensed under the GNU General Public License, version 2 only,
+or version 3 only. You may choose either license:
+
+::code
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
+::end
+
+Later versions of the GPL do not apply. The full texts are in
+{code}LICENSES/GPL-2.0-only.txt{/code} and {code}LICENSES/GPL-3.0-only.txt{/code}.

@@ -1,0 +1,56 @@
+@title NomenCode
+@description A C11 implementation of the NomenCode content language, with converters and a development server.
+
+NomenCode reads {code}.nomen{/code} documents, renders HTML, converts content between
+NomenCode, Markdown, and HTML, and can serve a directory as a small website.
+
+The native syntax uses {code}{tag}{/code} for inline formatting and {code}::{/code} for block elements.
+HTML fragments are accepted through a tag and attribute allowlist. Templates,
+external modules, and document directives are extensions provided by this
+implementation.
+
+:: Quick start
+
+::# Download a binary from {url:https://dl.caellab.com/file/nomencode/|dl.caellab.com}
+  (mirror: {url:https://github.com/NomenID/NomenCode/releases|GitHub Releases}) or build
+  from source. See <a href="install">Installation</a>.
+::# Validate a page with {code}nomencode check index.nomen{/code}.
+::# Render it with {code}nomencode render index.nomen --full{/code}.
+::# Preview a directory with {code}nomencode serve .{/code}.
+::# Open one document with {code}nomencode open index.nomen{/code}.
+
+:: Documentation
+
+::* <a href="install">Installation</a>: release binaries and building from source
+::* <a href="cli">Command line</a>: every command and option
+::* <a href="syntax">Syntax</a>: blocks, inline formatting, links, directives
+::* <a href="html">HTML</a>: inline and block HTML, allowlist, URL and style rules
+::* <a href="templates">Templates</a>: transclusion, parameters, lookup order
+::* <a href="modules">Modules</a>: external commands, triggers, JSON protocol, symbols
+::* <a href="configuration">Configuration</a>: file discovery, global and system paths
+::* <a href="conversions">Conversions</a>: Markdown and HTML conversion
+::* <a href="server">Server</a>: routing, indexes, static policy, redirects, running servers
+::* <a href="development">Development</a>: source layout, tests, library use, license
+
+:: Example
+
+::code text
+@title Hello
+
+:: Welcome
+
+This page uses {b}bold{/b}, {i}italic{/i}, and a {link:/about|link}.
+
+::* First item
+::* Second item
+
+{{Card|title=Card title|body=Template content.}}
+::end
+
+The complete syntax reference is in <a href="syntax">Syntax</a>.
+
+:: License
+
+NomenCode is dual-licensed under GPL-2.0-only or GPL-3.0-only, at your option.
+Later GPL versions do not apply. See the repository's {code}LICENSE{/code} and {code}LICENSES/{/code}
+directory.

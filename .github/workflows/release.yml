@@ -30,7 +30,7 @@ jobs:
           name="nomencode-${version}"
           mkdir -p "dist/${name}"
           cp build/nomencode "dist/${name}/"
-          cp README.md LICENSE "dist/${name}/"
+          cp README.md README.nomen LICENSE "dist/${name}/"
           cp -R LICENSES examples docs "dist/${name}/"
           if [ "$RUNNER_OS" = "macOS" ]; then
             suffix="macos-universal"
