@@ -4,7 +4,7 @@ summary: Inline and block HTML, the tag and attribute allowlist, and how unsafe 
 sort: 45
 ---
 
-NomenCode 3.0 accepts HTML inside `.nomen` documents. Inline tags sit in normal
+NomenCode 3.0 and later accept HTML inside `.nomen` documents. Inline tags sit in normal
 text; a block tag alone on a line starts an HTML block. Both forms go through
 the same tag and attribute allowlist.
 

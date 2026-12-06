@@ -18,16 +18,18 @@ Each release contains these files:
 Download from <https://dl.caellab.com/file/nomencode/>; the same files are mirrored on
 <https://github.com/NomenID/NomenCode/releases>.
 
-Version 3.0 adds safe HTML in documents and templates; see [HTML](html.md).
+Version 3.1 adds a static file policy, redirect status codes, and controls for
+running servers; see [Server](server.md). Safe HTML from 3.0 is described in
+[HTML](html.md).
 
-For version 3.0 the direct links are:
+For version 3.1 the direct links are:
 
 | System | Download |
 |---|---|
-| Windows installer | <https://dl.caellab.com/file/nomencode/nomencode-3.0-windows-x86_64-setup.exe> |
-| Windows portable | <https://dl.caellab.com/file/nomencode/nomencode-3.0-windows-x86_64.exe> |
-| Linux x86_64 | <https://dl.caellab.com/file/nomencode/nomencode-3.0-linux-x86_64.tar.gz> |
-| macOS universal | <https://dl.caellab.com/file/nomencode/nomencode-3.0-macos-universal.tar.gz> |
+| Windows installer | <https://dl.caellab.com/file/nomencode/nomencode-3.1-windows-x86_64-setup.exe> |
+| Windows portable | <https://dl.caellab.com/file/nomencode/nomencode-3.1-windows-x86_64.exe> |
+| Linux x86_64 | <https://dl.caellab.com/file/nomencode/nomencode-3.1-linux-x86_64.tar.gz> |
+| macOS universal | <https://dl.caellab.com/file/nomencode/nomencode-3.1-macos-universal.tar.gz> |
 
 The Windows installer places the program, README, license texts, examples, and
 documentation under the user's profile and adds the install directory to the
