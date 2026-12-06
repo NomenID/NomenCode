@@ -46,6 +46,7 @@ static void usage(FILE *f)
         "  nomencode serve <dir>                Serve a directory over HTTP\n"
         "  nomencode config [path]              Show the effective configuration\n"
         "  nomencode init [dir]                 Write a starter nomencode.config.json\n"
+        "  nomencode help [command]             Show help for a command\n"
         "  nomencode version                    Print the version\n"
         "\n"
         "Options:\n"
@@ -60,6 +61,97 @@ static void usage(FILE *f)
         "\n"
         "Use '-' as <file> to read from standard input.\n",
         f);
+}
+
+static int command_usage(FILE *f, const char *cmd)
+{
+    if (nc_strieq(cmd, "check")) {
+        fputs(
+            "Usage: nomencode check <file|dir>... [--config <path>] [--strict] [--quiet]\n"
+            "\n"
+            "Parse files or every .nomen file under a directory and report syntax\n"
+            "errors, unresolved templates, and unconfigured modules.\n"
+            "\n"
+            "  --strict   Treat warnings as errors\n"
+            "  --quiet    Hide warnings and success messages\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "run")) {
+        fputs(
+            "Usage: nomencode run <file> [--config <path>] [--strict] [--quiet]\n"
+            "\n"
+            "Parse and render one document, run templates and modules, then print a\n"
+            "summary. The rendered HTML is discarded; use render to keep it.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "render")) {
+        fputs(
+            "Usage: nomencode render <file> [--full] [-o <path>] [--config <path>]\n"
+            "\n"
+            "Render NomenCode to HTML. Without --full the output is an HTML fragment.\n"
+            "\n"
+            "  --full         Wrap the output in a complete HTML page\n"
+            "  -o, --out      Write to a file instead of stdout\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "ast")) {
+        fputs(
+            "Usage: nomencode ast <file> [-o <path>] [--config <path>]\n"
+            "\n"
+            "Print the parsed document as a JSON syntax tree. Templates and modules\n"
+            "are listed as nodes but are not executed.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "md")) {
+        fputs(
+            "Usage: nomencode md <file> [-o <path>] [--config <path>]\n"
+            "\n"
+            "Render a document as Markdown. Templates are expanded and modules run.\n"
+            "Constructs without a Markdown form use inline HTML.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "from-md") || nc_strieq(cmd, "from-html")) {
+        fprintf(f,
+                "Usage: nomencode %s <file> [-o <path>]\n"
+                "\n"
+                "Convert %s to NomenCode and print the result.\n"
+                "The conversion is best effort; some structures have no NomenCode form.\n\n",
+                cmd, nc_strieq(cmd, "from-md") ? "Markdown" : "HTML");
+        return 1;
+    }
+    if (nc_strieq(cmd, "serve")) {
+        fputs(
+            "Usage: nomencode serve <dir> [--host <host>] [--port <port>] [--config <path>]\n"
+            "\n"
+            "Serve a directory over HTTP. .nomen files are rendered; other files are\n"
+            "served unchanged. The defaults come from the serve section of the config.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "config")) {
+        fputs(
+            "Usage: nomencode config [path] [--config <path>]\n"
+            "\n"
+            "Show the user-global and system-global candidates, the effective config\n"
+            "file, and a summary of its settings.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "init")) {
+        fputs(
+            "Usage: nomencode init [dir] [--force]\n"
+            "\n"
+            "Write a starter nomencode.config.json. Without dir, use the current\n"
+            "directory. --force overwrites an existing file.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "version")) {
+        fputs("Usage: nomencode version\n\nPrint the version.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "help")) {
+        fputs("Usage: nomencode help [command]\n\nShow general help or help for one command.\n\n", f);
+        return 1;
+    }
+    return 0;
 }
 
 static NcConfig *load_config_for(const Options *opts, const char *path, NcArena *a, int *ok)
@@ -542,7 +634,17 @@ static int nc_main(int argc, char **argv)
         return 2;
     }
     const char *cmd = argv[1];
-    if (nc_strieq(cmd, "help") || nc_strieq(cmd, "--help") || nc_strieq(cmd, "-h")) {
+    if (nc_strieq(cmd, "help")) {
+        if (argc >= 3) {
+            if (command_usage(stdout, argv[2])) return 0;
+            fprintf(stderr, "nomencode: unknown command '%s'\n", argv[2]);
+            usage(stderr);
+            return 2;
+        }
+        usage(stdout);
+        return 0;
+    }
+    if (nc_strieq(cmd, "--help") || nc_strieq(cmd, "-h")) {
         usage(stdout);
         return 0;
     }
@@ -551,11 +653,18 @@ static int nc_main(int argc, char **argv)
         return 0;
     }
 
+    int i;
+    for (i = 2; i < argc; i++) {
+        if (nc_strieq(argv[i], "-h") || nc_strieq(argv[i], "--help")) {
+            if (!command_usage(stdout, cmd)) usage(stdout);
+            return 0;
+        }
+    }
+
     Options opts;
     memset(&opts, 0, sizeof(opts));
     char **pos = (char **)nc_xmalloc(sizeof(char *) * (size_t)argc);
     int pos_count = 0;
-    int i;
     for (i = 2; i < argc; i++) {
         const char *arg = argv[i];
         if (nc_streq(arg, "--config") && i + 1 < argc) {

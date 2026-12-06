@@ -19,6 +19,21 @@ document directives, converters, and a development server.
    +-- server: renders .nomen, serves other files unchanged
 ```
 
+## Documentation
+
+The full reference is kept in [`docs/`](docs/index.md) and published at
+<https://nomenid.org/w/nomencode>.
+
+- [Installation](docs/install.md)
+- [Command line](docs/cli.md)
+- [Syntax](docs/syntax.md)
+- [Templates](docs/templates.md)
+- [Modules](docs/modules.md)
+- [Configuration](docs/configuration.md)
+- [Conversions](docs/conversions.md)
+- [Server](docs/server.md)
+- [Development](docs/development.md)
+
 ## Platforms
 
 Windows, Linux, and macOS are supported from the same source. CI builds and runs
@@ -66,6 +81,7 @@ nomencode from-html <file>           Convert HTML to NomenCode
 nomencode serve <dir>                Serve a directory over HTTP
 nomencode config [path]              Show the effective configuration
 nomencode init [dir]                 Write a starter nomencode.config.json
+nomencode help [command]             Show help for a command
 nomencode version                    Print the version
 ```
 
@@ -441,6 +457,7 @@ src/
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock
 examples/site/  runnable example with templates and modules
+docs/           documentation sources (also published online)
 tests/run.py    integration tests
 CMakeLists.txt  CMake build for all platforms
 LICENSES/       GPLv2 and GPLv3 texts

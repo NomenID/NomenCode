@@ -90,6 +90,15 @@ def test(name, fn):
         print(f"FAIL {name}: {exc}")
 
 
+def test_help():
+    proc = run(["help", "render"], check=True)
+    assert "Usage: nomencode render" in proc.stdout
+    proc = run(["render", "--help"], check=True)
+    assert "Usage: nomencode render" in proc.stdout
+    proc = run(["help", "missing"])
+    assert proc.returncode == 2
+
+
 def test_check_example():
     proc = run(["check", "examples/site"], check=True)
     assert "0 error(s)" in proc.stdout, proc.stdout
@@ -346,6 +355,7 @@ def main():
         print(f"binary not found: {BIN}")
         return 2
     tests = [
+        ("help", test_help),
         ("check example site", test_check_example),
         ("run example page", test_run_example),
         ("render example page", test_render_example),
