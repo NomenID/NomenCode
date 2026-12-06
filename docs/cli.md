@@ -19,6 +19,7 @@ nomencode <command> --help
 | `--strict` | Treat warnings as errors |
 | `--quiet` | Hide warnings and success messages |
 | `--full` | Wrap rendered HTML in a complete page |
+| `--allow-html` | Pass `::html` blocks through without filtering (trusted files only) |
 | `-o`, `--out <path>` | Write output to a file (`-` means stdout) |
 | `--host <host>` | Bind address for `serve` and `open` |
 | `--port <port>` | Port for `serve` and `open` (default 32919) |

@@ -10,6 +10,7 @@ sort: 100
 src/
   main.c        command line entry point
   parser.c      blocks, inline syntax, diagnostics
+  html.c        HTML allowlist and fragment sanitizing
   config.c      config discovery, template lookup
   template.c    template and module expansion
   render_html.c HTML renderer

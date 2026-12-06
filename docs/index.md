@@ -8,8 +8,9 @@ NomenCode reads `.nomen` documents, renders HTML, converts content between
 NomenCode, Markdown, and HTML, and can serve a directory as a small website.
 
 The native syntax uses `{tag}` for inline formatting and `::` for block elements.
-Templates, external modules, and document directives are extensions provided by
-this implementation.
+HTML fragments are accepted through a tag and attribute allowlist. Templates,
+external modules, and document directives are extensions provided by this
+implementation.
 
 ## Quick start
 
@@ -45,6 +46,7 @@ this implementation.
 - [Installation](install.md): release binaries and building from source
 - [Command line](cli.md): every command and option
 - [Syntax](syntax.md): blocks, inline formatting, links, directives
+- [HTML](html.md): inline and block HTML, allowlist, URL and style rules
 - [Templates](templates.md): transclusion, parameters, lookup order
 - [Modules](modules.md): external commands, triggers, JSON protocol, symbols
 - [Configuration](configuration.md): file discovery, global and system paths

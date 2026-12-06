@@ -18,6 +18,8 @@ Each release contains these files:
 Download from <https://dl.caellab.com/file/nomencode/>; the same files are mirrored on
 <https://github.com/NomenID/NomenCode/releases>.
 
+Version 3.0 adds safe HTML in documents and templates; see [HTML](html.md).
+
 For version 3.0 the direct links are:
 
 | System | Download |

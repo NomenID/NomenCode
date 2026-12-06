@@ -69,7 +69,7 @@ static void usage(FILE *f)
         "  --force           Overwrite files for init\n"
         "  --safe            Ignore config files and disable templates and modules\n"
         "  --allow-modules   Run modules configured in the config file\n"
-        "  --allow-html      Pass ::html blocks through without escaping (trusted files only)\n"
+        "  --allow-html      Pass ::html blocks through without filtering (trusted files only)\n"
         "  --links <path>    JSON map from link target to href (render)\n"
         "\n"
         "Use '-' as <file> to read from standard input.\n",

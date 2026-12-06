@@ -29,6 +29,7 @@ The full reference is kept in [`docs/`](docs/index.md) and published at
 - [Installation](docs/install.md)
 - [Command line](docs/cli.md)
 - [Syntax](docs/syntax.md)
+- [HTML](docs/html.md)
 - [Templates](docs/templates.md)
 - [Modules](docs/modules.md)
 - [Configuration](docs/configuration.md)
@@ -112,7 +113,7 @@ Options:
 | `--force` | Overwrite files for `init` |
 | `--safe` | Ignore config files; disable templates and modules |
 | `--allow-modules` | Run modules configured in the config file |
-| `--allow-html` | Pass `::html` blocks through unescaped (trusted files only) |
+| `--allow-html` | Pass `::html` blocks through without filtering (trusted files only) |
 | `--links <path>` | JSON map from link target to href (`render`) |
 
 Use `-` as the input file to read from standard input.

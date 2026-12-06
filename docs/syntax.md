@@ -63,9 +63,10 @@ split the cell; a literal pipe is written `\|`.
 
 ## HTML
 
-Common HTML can be written directly. A block-level tag alone on a line starts an
-HTML block and ends at the next blank line; `pre` ends at `</pre>` and comments
-end at `-->`. Inline tags stay inside normal text.
+Common structure tags can be written directly. Inline tags sit inside text; a
+block tag alone on a line starts a block that ends at the next blank line.
+`script`, event attributes, SVG, MathML, form controls, and `javascript:` /
+`data:` URLs are removed.
 
 ```text
 <div class="infobox">
@@ -73,26 +74,12 @@ end at `-->`. Inline tags stay inside normal text.
 <p>Common structure tags and attributes are kept.</p>
 </div>
 
-Text with <kbd>Ctrl</kbd> and <a href="/about">a link</a>.
+Press <kbd>Ctrl</kbd> + <kbd>C</kbd>.
 ```
 
-`::html` is the explicit form for blocks that contain blank lines:
-
-```text
-::html
-<div class="infobox">
-<h3>Infobox</h3>
-
-<p>Common structure tags and attributes are kept.</p>
-</div>
-::end
-```
-
-Both forms pass through the same allowlist. `script`, `style`, iframes, form
-controls, SVG, MathML, event attributes, and `javascript:` / `data:` URLs are
-removed. Inline styles are limited to colors, borders, spacing, size, and
-alignment. `--allow-html` passes `::html` contents through unchanged for a
-trusted local file.
+`::html ... ::end` is for blocks that contain blank lines. The full tag and
+attribute allowlist, URL rules, inline style list, and examples are in
+[HTML](html.md).
 
 ## Inline
 

@@ -58,7 +58,8 @@ Mapping notes:
 
 - NomenCode has no level-1 heading, so `#` and `##` both become `::`.
 - Tables map to `::table` blocks; task lists remain paragraph text.
-- Raw HTML in Markdown is left as text.
+- Raw HTML in Markdown is kept; NomenCode renders it through the same allowlist
+  as other HTML in a document.
 - Reference definitions are removed from the output.
 
 ## HTML to NomenCode
