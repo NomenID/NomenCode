@@ -20,6 +20,8 @@ if errorlevel 1 (
 )
 
 if not exist build mkdir build
-cl /nologo /std:c11 /W4 /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Fo:build\ /Fe:build\nomencode.exe src\*.c /link ws2_32.lib
+rc /nologo /I assets\brand /fo build\nomencode.res src\nomencode.rc
+if errorlevel 1 exit /b 1
+cl /nologo /std:c11 /W4 /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Fo:build\ /Fe:build\nomencode.exe src\*.c build\nomencode.res /link ws2_32.lib
 if errorlevel 1 exit /b 1
 echo Built build\nomencode.exe

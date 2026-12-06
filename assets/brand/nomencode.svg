@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="NomenCode">
+  <rect width="512" height="512" rx="112" fill="#0d1117"/>
+  <path d="M175 348V170l162 178V170" fill="none" stroke="#e6edf3" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M150 120C126 120 126 144 126 172V216C126 240 110 256 92 256C110 256 126 272 126 296V340C126 368 126 392 150 392" fill="none" stroke="#7aa2f7" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M362 120C386 120 386 144 386 172V216C386 240 402 256 420 256C402 256 386 272 386 296V340C386 368 386 392 362 392" fill="none" stroke="#7aa2f7" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

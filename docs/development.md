@@ -25,7 +25,8 @@ src/
 
 Operating-system code lives in `platform.c`, with small marked path blocks in
 `config.c` and `server.c`. The project is C11 and has no third-party
-dependencies. The Windows installer source is in `installer/`.
+dependencies. The Windows installer source is in `installer/`; the icon source
+is in `assets/brand/`.
 
 ## Build
 

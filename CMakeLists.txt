@@ -34,6 +34,9 @@ else()
 endif()
 
 if(WIN32)
+    enable_language(RC)
+    target_sources(nomencode PRIVATE src/nomencode.rc)
+    target_include_directories(nomencode PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand")
     target_link_libraries(nomencode PRIVATE ws2_32)
 endif()
 

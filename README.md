@@ -1,5 +1,7 @@
 # NomenCode
 
+<img src="assets/brand/nomencode.svg" width="72" height="72" alt="NomenCode icon">
+
 [![CI](https://github.com/NomenID/NomenCode/actions/workflows/ci.yml/badge.svg)](https://github.com/NomenID/NomenCode/actions/workflows/ci.yml)
 
 A C11 implementation of the NomenCode content language, with a command-line
@@ -461,6 +463,7 @@ src/
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock
 examples/site/  runnable example with templates and modules
+assets/brand/   icon source (SVG, PNG, ICO)
 installer/      Inno Setup script for the Windows installer
 docs/           documentation sources (also published online)
 tests/run.py    integration tests
