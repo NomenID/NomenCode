@@ -1,0 +1,42 @@
+{
+  "site": {
+    "title": "NomenCode example"
+  },
+  "templates": {
+    "paths": ["templates"],
+    "extensions": [".nomen", ".html"],
+    "prefixes": {
+      "UI:": "ui"
+    }
+  },
+  "modules": {
+    "emoji": {
+      "command": ["node", "modules/emoji.js"],
+      "language": "js",
+      "output": "html",
+      "trigger": {
+        "type": "pattern",
+        "pattern": ":*:",
+        "allow": "a-z0-9_+-"
+      }
+    },
+    "upper": {
+      "command": ["python", "modules/upper.py"],
+      "language": "python",
+      "output": "text"
+    },
+    "notice": {
+      "command": ["node", "modules/notice.js"],
+      "output": "html",
+      "trigger": {
+        "type": "line",
+        "prefix": "!! "
+      }
+    }
+  },
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 8090,
+    "index": ["index.nomen", "index.html"]
+  }
+}

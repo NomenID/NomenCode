@@ -1,0 +1,6 @@
+@title About
+
+:: About this example
+
+This file lives next to {code}index.nomen{/code} and is rendered by the same binary.
+Static files such as {url:/style.css|style.css} are served unchanged.

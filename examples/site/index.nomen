@@ -1,0 +1,39 @@
+@title NomenCode example
+
+:: Welcome
+
+This page is written in NomenCode. It uses {b}bold{/b}, {i}italic{/i},
+{code}inline code{/code}, and links like {link:/about.nomen|About} or
+{url:https://nomenid.org|NomenID}.
+A second source line stays in the same paragraph.
+
+:: A small list
+
+::* First item
+::** Nested item
+::# Ordered item
+
+::> A quote with {b}bold{/b} and a line break.
+
+::code php
+echo "hello";
+::end
+
+:: Templates and modules
+
+{{Card|title=Template card|body=The body is passed as a template parameter.}}
+
+{{Badge|text=New}}
+
+{{UI:Button|label=Click me}}
+
+The upper module returns: {{#upper|hello from python}}
+
+Emoji pattern: :smile: and :rocket:
+
+!! This line is handled by a line-triggered module.
+
+:: Links
+
+See {link:/about.nomen|the about page} and {url:https://example.com|an external link}.
+An unresolved target looks like {link:Missing page|this red link}.

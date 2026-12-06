@@ -1,0 +1,588 @@
+#include "config.h"
+#include "parser.h"
+#include "render.h"
+#include "convert.h"
+#include "server.h"
+#include "platform.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
+#endif
+
+#define NC_VERSION "0.1.0"
+
+typedef struct Options {
+    const char *config;
+    const char *out;
+    const char *host;
+    int port;
+    int strict;
+    int quiet;
+    int full;
+    int force;
+} Options;
+
+static void usage(FILE *f)
+{
+    fputs(
+        "nomencode " NC_VERSION " - NomenCode parser and converter\n"
+        "\n"
+        "Usage:\n"
+        "  nomencode check <file|dir>...        Validate syntax and references\n"
+        "  nomencode run <file>                 Parse and render once, report result\n"
+        "  nomencode render <file> [--full]     Render NomenCode to HTML\n"
+        "  nomencode ast <file>                 Print the syntax tree as JSON\n"
+        "  nomencode md <file>                  Convert NomenCode to Markdown\n"
+        "  nomencode from-md <file>             Convert Markdown to NomenCode\n"
+        "  nomencode from-html <file>           Convert HTML to NomenCode\n"
+        "  nomencode serve <dir>                Serve a directory over HTTP\n"
+        "  nomencode init [dir]                 Write a starter nomencode.config.json\n"
+        "  nomencode version                    Print the version\n"
+        "\n"
+        "Options:\n"
+        "  --config <path>   Use a specific nomencode.config.json\n"
+        "  --strict          Treat warnings as errors\n"
+        "  --quiet           Hide warnings and success messages\n"
+        "  --full            Wrap rendered HTML in a complete page\n"
+        "  -o, --out <path>  Write output to a file (- for stdout)\n"
+        "  --host <host>     Bind address for serve (default 127.0.0.1)\n"
+        "  --port <port>     Port for serve (default 8080)\n"
+        "  --force           Overwrite files for init\n"
+        "\n"
+        "Use '-' as <file> to read from standard input.\n",
+        f);
+}
+
+static NcConfig *load_config_for(const Options *opts, const char *path, NcArena *a, int *ok)
+{
+    char *err = NULL;
+    NcConfig *cfg;
+    if (opts->config) {
+        cfg = nc_config_load(a, opts->config, ".", &err);
+    } else {
+        char *found = nc_config_find(a, path && path[0] ? path : ".");
+        char *base;
+        int is_dir = nc_path_is_dir(path);
+        if (is_dir) base = nc_path_abs(a, path);
+        else base = nc_dirname(a, nc_path_abs(a, path));
+        cfg = nc_config_load(a, found, base, &err);
+    }
+    if (!cfg) {
+        fprintf(stderr, "nomencode: config: %s\n", err ? err : "invalid configuration");
+        *ok = 0;
+        return NULL;
+    }
+    *ok = 1;
+    return cfg;
+}
+
+static NcParser *make_parser(NcArena *a, NcConfig *cfg, const char *path, const Options *opts)
+{
+    NcParser *p = nc_parser_new(a, cfg, path);
+    p->strict = opts->strict;
+    return p;
+}
+
+static void print_diags(const char *label, NcParser *p, int quiet)
+{
+    NcDiag *d = p->diags.head;
+    while (d) {
+        if (d->severity == NC_SEVERITY_ERROR) {
+            fprintf(stderr, "%s:%d:%d: error: %s\n", label, d->line, d->col, d->message);
+        } else if (!quiet) {
+            fprintf(stderr, "%s:%d:%d: warning: %s\n", label, d->line, d->col, d->message);
+        }
+        d = d->next;
+    }
+}
+
+static char *read_stdin(NcArena *a)
+{
+    NcBuf b;
+    nc_buf_init(&b);
+    char chunk[8192];
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof(chunk), stdin)) > 0) {
+        nc_buf_putn(&b, chunk, n);
+    }
+    char *out = nc_arena_strdup(a, b.data ? b.data : "");
+    nc_buf_free(&b);
+    return out;
+}
+
+static NcDoc *parse_path(NcParser *p, const char *path, NcArena *a)
+{
+    if (nc_streq(path, "-")) {
+        char *src = read_stdin(a);
+        return nc_parse(p, src, strlen(src));
+    }
+    return nc_parse_file(p, path);
+}
+
+static int write_output(const Options *opts, const char *data, size_t len)
+{
+    if (opts->out && !nc_streq(opts->out, "-")) {
+        char *err = NULL;
+        if (nc_write_file(opts->out, data, len, &err) != 0) {
+            fprintf(stderr, "nomencode: %s\n", err ? err : "write failed");
+            free(err);
+            return -1;
+        }
+        return 0;
+    }
+    if (len) fwrite(data, 1, len, stdout);
+    return 0;
+}
+
+static void count_inlines(NcInline *n, int *count)
+{
+    while (n) {
+        (*count)++;
+        count_inlines(n->children, count);
+        n = n->next;
+    }
+}
+
+static void count_blocks(NcBlock *b, int *blocks, int *inlines)
+{
+    while (b) {
+        (*blocks)++;
+        count_inlines(b->inlines, inlines);
+        if (b->type == NC_BLOCK_LIST) {
+            NcListItem *it = b->items;
+            while (it) {
+                count_inlines(it->content, inlines);
+                count_blocks(it->children, blocks, inlines);
+                it = it->next;
+            }
+        }
+        count_blocks(b->children, blocks, inlines);
+        b = b->next;
+    }
+}
+
+typedef struct FileList {
+    NcArena *arena;
+    char **items;
+    int count;
+    int cap;
+} FileList;
+
+static void file_list_add(FileList *list, char *path)
+{
+    if (list->count == list->cap) {
+        list->cap = list->cap ? list->cap * 2 : 16;
+        list->items = (char **)nc_xrealloc(list->items, sizeof(char *) * (size_t)list->cap);
+    }
+    list->items[list->count++] = path;
+}
+
+static void walk_dir(NcArena *a, FileList *list, const char *dir, int depth);
+
+typedef struct WalkCtx {
+    NcArena *a;
+    FileList *list;
+    const char *dir;
+    int depth;
+} WalkCtx;
+
+static int walk_cb(const char *name, void *ud)
+{
+    WalkCtx *w = (WalkCtx *)ud;
+    if (name[0] == '.') return 0;
+    char *full = nc_join_path(w->a, w->dir, name);
+    if (nc_path_is_dir(full)) {
+        if (w->depth < 32 &&
+            !nc_strieq(name, "node_modules") && !nc_strieq(name, "vendor") &&
+            !nc_strieq(name, ".git")) {
+            walk_dir(w->a, w->list, full, w->depth + 1);
+        }
+    } else if (nc_endswith_ci(name, ".nomen")) {
+        file_list_add(w->list, full);
+    }
+    return 0;
+}
+
+static void walk_dir(NcArena *a, FileList *list, const char *dir, int depth)
+{
+    WalkCtx w;
+    w.a = a;
+    w.list = list;
+    w.dir = dir;
+    w.depth = depth;
+    nc_plat_list_dir(dir, walk_cb, &w);
+}
+
+static int check_one(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, path, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 1;
+    }
+    NcParser *p = make_parser(&arena, cfg, path, opts);
+    p->in_template = nc_is_template_path(cfg, path);
+    NcDoc *doc = parse_path(p, path, &arena);
+    if (doc) nc_validate_refs(p, doc);
+    print_diags(path, p, opts->quiet);
+    int errors = p->diags.errors;
+    if (!errors && !opts->quiet) {
+        printf("%s: OK\n", path);
+    }
+    nc_arena_free(&arena);
+    return errors ? 1 : 0;
+}
+
+static int cmd_check(int count, char **paths, const Options *opts)
+{
+    int failures = 0;
+    int checked = 0;
+    int i;
+    for (i = 0; i < count; i++) {
+        if (nc_path_is_dir(paths[i])) {
+            NcArena arena;
+            nc_arena_init(&arena);
+            FileList list;
+            memset(&list, 0, sizeof(list));
+            list.arena = &arena;
+            walk_dir(&arena, &list, nc_path_abs(&arena, paths[i]), 0);
+            int j;
+            for (j = 0; j < list.count; j++) {
+                checked++;
+                failures += check_one(list.items[j], opts);
+            }
+            if (list.count == 0 && !opts->quiet) {
+                fprintf(stderr, "%s: no .nomen files found\n", paths[i]);
+            }
+            free(list.items);
+            nc_arena_free(&arena);
+        } else {
+            checked++;
+            failures += check_one(paths[i], opts);
+        }
+    }
+    if (!opts->quiet) {
+        printf("%d file(s) checked, %d error(s)\n", checked, failures);
+    }
+    return failures ? 1 : 0;
+}
+
+static int cmd_run(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, path, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+    unsigned long started = nc_now_ms();
+    NcParser *p = make_parser(&arena, cfg, path, opts);
+    NcDoc *doc = parse_path(p, path, &arena);
+    char *html = NULL;
+    if (doc) {
+        html = nc_render_html(p, doc, 1);
+        if (doc->redirect && doc->redirect[0] && !opts->quiet) {
+            printf("%s: redirect -> %s\n", path, doc->redirect);
+        }
+    }
+    unsigned long elapsed = nc_now_ms() - started;
+    print_diags(path, p, opts->quiet);
+    int errors = p->diags.errors;
+    if (doc && !errors && !opts->quiet) {
+        int blocks = 0, inlines = 0;
+        count_blocks(doc->blocks, &blocks, &inlines);
+        printf("%s: OK - %d block(s), %d inline node(s), %d template node(s), %d module call(s), %lu ms\n",
+               path, blocks, inlines, p->template_calls, p->module_calls, elapsed);
+    }
+    free(html);
+    nc_arena_free(&arena);
+    return errors ? 1 : 0;
+}
+
+static int cmd_render(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, path, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+    NcParser *p = make_parser(&arena, cfg, path, opts);
+    NcDoc *doc = parse_path(p, path, &arena);
+    if (!doc) {
+        print_diags(path, p, opts->quiet);
+        nc_arena_free(&arena);
+        return 1;
+    }
+    char *html = nc_render_html(p, doc, opts->full);
+    print_diags(path, p, opts->quiet);
+    int rc = write_output(opts, html, strlen(html));
+    int errors = p->diags.errors;
+    free(html);
+    nc_arena_free(&arena);
+    if (rc != 0) return 2;
+    return errors ? 1 : 0;
+}
+
+static int cmd_ast(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, path, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+    NcParser *p = make_parser(&arena, cfg, path, opts);
+    NcDoc *doc = parse_path(p, path, &arena);
+    if (!doc) {
+        print_diags(path, p, opts->quiet);
+        nc_arena_free(&arena);
+        return 1;
+    }
+    char *json = nc_render_ast(p, doc);
+    print_diags(path, p, opts->quiet);
+    int rc = write_output(opts, json, strlen(json));
+    int errors = p->diags.errors;
+    free(json);
+    nc_arena_free(&arena);
+    if (rc != 0) return 2;
+    return errors ? 1 : 0;
+}
+
+static int cmd_md(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, path, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+    NcParser *p = make_parser(&arena, cfg, path, opts);
+    NcDoc *doc = parse_path(p, path, &arena);
+    if (!doc) {
+        print_diags(path, p, opts->quiet);
+        nc_arena_free(&arena);
+        return 1;
+    }
+    char *md = nc_render_markdown(p, doc);
+    print_diags(path, p, opts->quiet);
+    int rc = write_output(opts, md, strlen(md));
+    int errors = p->diags.errors;
+    free(md);
+    nc_arena_free(&arena);
+    if (rc != 0) return 2;
+    return errors ? 1 : 0;
+}
+
+static int cmd_convert(const char *path, const Options *opts, int from_markdown)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    size_t len = 0;
+    char *src;
+    if (nc_streq(path, "-")) {
+        src = read_stdin(&arena);
+        len = strlen(src);
+    } else {
+        char *err = NULL;
+        src = nc_read_file(&arena, path, &len, &err);
+        if (!src) {
+            fprintf(stderr, "nomencode: %s: %s\n", path, err ? err : "read failed");
+            free(err);
+            nc_arena_free(&arena);
+            return 2;
+        }
+    }
+    char *out = from_markdown ? nc_from_markdown(&arena, src, len)
+                              : nc_from_html(&arena, src, len);
+    int rc = write_output(opts, out, strlen(out));
+    nc_arena_free(&arena);
+    return rc == 0 ? 0 : 2;
+}
+
+static int cmd_serve(const char *dir, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, dir, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+    const char *host = opts->host ? opts->host : cfg->host;
+    int port = opts->port > 0 ? opts->port : cfg->port;
+    int rc = nc_server_run(cfg, dir, host, port);
+    nc_arena_free(&arena);
+    return rc;
+}
+
+static int cmd_init(const char *dir, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    char *abs = nc_path_abs(&arena, dir && dir[0] ? dir : ".");
+    char *path = nc_join_path(&arena, abs, "nomencode.config.json");
+    if (nc_path_exists(path) && !opts->force) {
+        fprintf(stderr, "nomencode: %s already exists (use --force to overwrite)\n", path);
+        nc_arena_free(&arena);
+        return 1;
+    }
+    const char *sample =
+        "{\n"
+        "  \"site\": {\n"
+        "    \"title\": \"My NomenCode site\"\n"
+        "  },\n"
+        "  \"templates\": {\n"
+        "    \"paths\": [\"templates\"],\n"
+        "    \"extensions\": [\".nomen\", \".html\"],\n"
+        "    \"prefixes\": {}\n"
+        "  },\n"
+        "  \"modules\": {},\n"
+        "  \"serve\": {\n"
+        "    \"host\": \"127.0.0.1\",\n"
+        "    \"port\": 8080,\n"
+        "    \"index\": [\"index.nomen\", \"index.html\"]\n"
+        "  }\n"
+        "}\n";
+    char *err = NULL;
+    if (nc_write_file(path, sample, strlen(sample), &err) != 0) {
+        fprintf(stderr, "nomencode: %s\n", err ? err : "write failed");
+        free(err);
+        nc_arena_free(&arena);
+        return 2;
+    }
+    printf("wrote %s\n", path);
+    nc_arena_free(&arena);
+    return 0;
+}
+
+static int nc_main(int argc, char **argv)
+{
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+#endif
+    if (argc < 2) {
+        usage(stderr);
+        return 2;
+    }
+    const char *cmd = argv[1];
+    if (nc_strieq(cmd, "help") || nc_strieq(cmd, "--help") || nc_strieq(cmd, "-h")) {
+        usage(stdout);
+        return 0;
+    }
+    if (nc_strieq(cmd, "version") || nc_strieq(cmd, "--version")) {
+        printf("nomencode " NC_VERSION "\n");
+        return 0;
+    }
+
+    Options opts;
+    memset(&opts, 0, sizeof(opts));
+    char **pos = (char **)nc_xmalloc(sizeof(char *) * (size_t)argc);
+    int pos_count = 0;
+    int i;
+    for (i = 2; i < argc; i++) {
+        const char *arg = argv[i];
+        if (nc_streq(arg, "--config") && i + 1 < argc) {
+            opts.config = argv[++i];
+        } else if (nc_streq(arg, "--out") || nc_streq(arg, "-o")) {
+            if (i + 1 < argc) opts.out = argv[++i];
+        } else if (nc_streq(arg, "--host")) {
+            if (i + 1 < argc) opts.host = argv[++i];
+        } else if (nc_streq(arg, "--port")) {
+            if (i + 1 < argc) opts.port = atoi(argv[++i]);
+        } else if (nc_streq(arg, "--strict")) {
+            opts.strict = 1;
+        } else if (nc_streq(arg, "--quiet")) {
+            opts.quiet = 1;
+        } else if (nc_streq(arg, "--full")) {
+            opts.full = 1;
+        } else if (nc_streq(arg, "--force")) {
+            opts.force = 1;
+        } else if (arg[0] == '-' && arg[1] != '\0') {
+            fprintf(stderr, "nomencode: unknown option %s\n", arg);
+            free(pos);
+            return 2;
+        } else {
+            pos[pos_count++] = argv[i];
+        }
+    }
+
+    int rc = 2;
+    if (nc_strieq(cmd, "check")) {
+        if (pos_count < 1) {
+            fputs("nomencode: check needs at least one file or directory\n", stderr);
+        } else {
+            rc = cmd_check(pos_count, pos, &opts);
+        }
+    } else if (nc_strieq(cmd, "run")) {
+        if (pos_count != 1) fputs("nomencode: run needs one file\n", stderr);
+        else rc = cmd_run(pos[0], &opts);
+    } else if (nc_strieq(cmd, "render")) {
+        if (pos_count != 1) fputs("nomencode: render needs one file\n", stderr);
+        else rc = cmd_render(pos[0], &opts);
+    } else if (nc_strieq(cmd, "ast")) {
+        if (pos_count != 1) fputs("nomencode: ast needs one file\n", stderr);
+        else rc = cmd_ast(pos[0], &opts);
+    } else if (nc_strieq(cmd, "md")) {
+        if (pos_count != 1) fputs("nomencode: md needs one file\n", stderr);
+        else rc = cmd_md(pos[0], &opts);
+    } else if (nc_strieq(cmd, "from-md")) {
+        if (pos_count != 1) fputs("nomencode: from-md needs one file\n", stderr);
+        else rc = cmd_convert(pos[0], &opts, 1);
+    } else if (nc_strieq(cmd, "from-html")) {
+        if (pos_count != 1) fputs("nomencode: from-html needs one file\n", stderr);
+        else rc = cmd_convert(pos[0], &opts, 0);
+    } else if (nc_strieq(cmd, "serve")) {
+        if (pos_count != 1) fputs("nomencode: serve needs one directory\n", stderr);
+        else rc = cmd_serve(pos[0], &opts);
+    } else if (nc_strieq(cmd, "init")) {
+        if (pos_count > 1) fputs("nomencode: init takes one optional directory\n", stderr);
+        else rc = cmd_init(pos_count == 1 ? pos[0] : ".", &opts);
+    } else {
+        fprintf(stderr, "nomencode: unknown command '%s'\n", cmd);
+        usage(stderr);
+    }
+
+    free(pos);
+    return rc;
+}
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t **wargv)
+{
+    char **argv = (char **)nc_xcalloc(sizeof(char *) * (size_t)(argc + 1));
+    int i;
+    for (i = 0; i < argc; i++) {
+        argv[i] = nc_wide_to_utf8(wargv[i]);
+        if (!argv[i]) argv[i] = nc_xstrdup("");
+    }
+    int rc = nc_main(argc, argv);
+    for (i = 0; i < argc; i++) free(argv[i]);
+    free(argv);
+    return rc;
+}
+#else
+int main(int argc, char **argv)
+{
+    return nc_main(argc, argv);
+}
+#endif

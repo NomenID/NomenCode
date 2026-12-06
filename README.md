@@ -1,0 +1,392 @@
+# NomenCode
+
+A C11 implementation of the NomenCode content language, with a command-line
+toolchain and a small web server. NomenCode documents use the `.nomen` extension.
+
+The core syntax is the native NomenCode syntax: `{tag}` for inline formatting and
+`::` for block elements. This implementation adds templates, external modules,
+document directives, converters, and a development server.
+
+```
+.nomen source
+   |
+   +-- parser ------ syntax tree ------ HTML
+   |                              \---- Markdown
+   +-- converters: Markdown -> NomenCode, HTML -> NomenCode
+   +-- modules: external commands called over JSON stdin/stdout
+   +-- server: renders .nomen, serves other files unchanged
+```
+
+## Build
+
+MSVC (Visual Studio 2022 or newer):
+
+```
+build.bat
+```
+
+This writes `build\nomencode.exe`. The script calls `vcvars64.bat` from the
+Visual Studio installation and links `ws2_32.lib`.
+
+GCC or Clang:
+
+```
+make
+```
+
+The Makefile expects a POSIX environment. On Windows it links `ws2_32`.
+
+The source is C11 and has no third-party dependencies.
+
+## Commands
+
+```
+nomencode check <file|dir>...        Validate syntax and references
+nomencode run <file>                 Parse and render once, report result
+nomencode render <file> [--full]     Render NomenCode to HTML
+nomencode ast <file>                 Print the syntax tree as JSON
+nomencode md <file>                  Convert NomenCode to Markdown
+nomencode from-md <file>             Convert Markdown to NomenCode
+nomencode from-html <file>           Convert HTML to NomenCode
+nomencode serve <dir>                Serve a directory over HTTP
+nomencode init [dir]                 Write a starter nomencode.config.json
+nomencode version                    Print the version
+```
+
+Options:
+
+| Option | Meaning |
+|---|---|
+| `--config <path>` | Use a specific `nomencode.config.json` |
+| `--strict` | Treat warnings as errors |
+| `--quiet` | Hide warnings and success messages |
+| `--full` | Wrap rendered HTML in a complete page |
+| `-o`, `--out <path>` | Write output to a file (`-` means stdout) |
+| `--host <host>` | Bind address for `serve` |
+| `--port <port>` | Port for `serve` |
+| `--force` | Overwrite files for `init` |
+
+Use `-` as the input file to read from standard input.
+
+`check` walks directories recursively, skips hidden directories and
+`node_modules` / `vendor`, and validates every `.nomen` file it finds. Template
+directories are parsed in template mode, so `{{{parameter}}}` is accepted there.
+
+## Syntax
+
+### Blocks
+
+```text
+:: Heading level 2
+::: Heading level 3
+:::: Heading level 4
+::::: Heading level 5
+:::::: Heading level 6
+
+::* Unordered item
+::** Nested unordered item
+::# Ordered item
+::## Nested ordered item
+
+::> Quote line
+::> Second quote line
+
+::---
+```
+
+A code block runs until `::end`:
+
+```text
+::code php
+echo "hello";
+::end
+```
+
+Paragraphs are separated by blank lines. Lines inside a paragraph are joined
+with a space when rendered.
+
+### Inline
+
+| Form | Result |
+|---|---|
+| `{b}text{/b}` | Bold |
+| `{i}text{/i}` | Italic |
+| `{u}text{/u}` | Underline |
+| `{s}text{/s}` | Strikethrough |
+| `{code}text{/code}` | Inline code, content is not parsed |
+| `{sub}text{/sub}` / `{sup}text{/sup}` | Subscript / superscript |
+| `{mark}text{/mark}` | Highlight |
+| `{small}text{/small}` | Small text |
+| `{link:/about|About}` | Internal link |
+| `{url:https://example.com|Example}` | External link |
+| `{img:/logo.png|Logo}` | Image |
+| `{br}` | Line break |
+
+`{b}`, `{strong}`, `{i}`, `{em}`, `{s}`, and `{del}` are aliases.
+
+Literal braces are written with a backslash: `\{b}`. `<offnomen>...</offnomen>`
+keeps its content as text. Unregistered tags and functions produce a warning and
+stay as literal text.
+
+Internal link targets:
+
+- `/path`, `#anchor`, and `?query` become links.
+- `plugin:slug` points to `/special/plugins#plugin-slug`.
+- Any other target becomes a red link (`span.nc-redlink`).
+
+External links accept `http`, `https`, `mailto`, and relative targets. Other
+schemes are rejected.
+
+### Directives
+
+Directives occupy their own line:
+
+```text
+@title Page title
+@description A short description
+@redirect|target=/about.nomen
+```
+
+`@redirect` must appear before any content. The server answers it with a `302`;
+`render --full` emits a meta refresh.
+
+## Templates
+
+A template invocation uses double braces:
+
+```text
+{{Card|title=Hello|body=Some {b}content{/b}.}}
+```
+
+Arguments are positional or `key=value`, separated by `|`. A template body can
+read them with triple braces, including defaults:
+
+```text
+:: {{{title}}}
+{{{body|No body supplied.}}}
+```
+
+Template files live in the directories listed in `templates.paths`, with the
+extensions in `templates.extensions` tried in order:
+
+```json
+{
+  "templates": {
+    "paths": ["templates"],
+    "extensions": [".nomen", ".html"],
+    "prefixes": {
+      "UI:": "ui"
+    }
+  }
+}
+```
+
+- Relative paths resolve against the directory containing the config file.
+  Absolute paths are accepted.
+- `{{Card}}` looks for `templates/Card.nomen`, then `templates/Card.html`.
+- `{{UI:Button}}` resolves the `UI:` prefix to the `ui` subdirectory, so it
+  looks for `templates/ui/Button.nomen`.
+- `.nomen` templates are parsed as NomenCode. `.html` templates are inserted as
+  raw HTML, and their parameters are HTML-escaped.
+- Template recursion is limited by `templates.depth` (default 16).
+
+## Modules
+
+A module runs an external command. The command receives one JSON object on
+standard input and writes its result on standard output. The working directory
+is the directory containing `nomencode.config.json`, so relative script paths
+work as written.
+
+```json
+{
+  "modules": {
+    "upper": {
+      "command": ["python", "modules/upper.py"],
+      "language": "python",
+      "output": "text"
+    },
+    "emoji": {
+      "command": ["node", "modules/emoji.js"],
+      "language": "js",
+      "output": "html",
+      "trigger": {
+        "type": "pattern",
+        "pattern": ":*:",
+        "allow": "a-z0-9_+-"
+      }
+    },
+    "notice": {
+      "command": ["node", "modules/notice.js"],
+      "output": "html",
+      "trigger": {
+        "type": "line",
+        "prefix": "!! "
+      }
+    }
+  }
+}
+```
+
+### Triggers
+
+| `trigger.type` | Invocation |
+|---|---|
+| `function` (default) | `{{#upper|hello}}` or `{{#upper:hello}}` |
+| `pattern` | Inline text matching a pattern with one `*`, e.g. `:smile:` |
+| `line` | A line starting with `trigger.prefix`, e.g. `!! text` |
+
+For function triggers, the first argument may follow the module name with `:`,
+and the remaining arguments are separated by `|`. `{{#upper:hello|again}}`
+passes two arguments.
+
+Pattern triggers only match characters allowed by `allow`. If `allow` is omitted,
+the `*` part may contain any non-whitespace bytes up to 64 characters.
+
+### Protocol
+
+Input:
+
+```json
+{
+  "module": "emoji",
+  "trigger": "pattern",
+  "match": "smile",
+  "text": ":smile:",
+  "args": ["hello", "again"],
+  "named": {"mode": "short"},
+  "page": {
+    "title": "Page title",
+    "path": "/path/to/page.nomen"
+  }
+}
+```
+
+Output can be plain text or a JSON object:
+
+```json
+{"html": "<span class=\"emoji\">😄</span>"}
+```
+
+Accepted JSON keys are `html`, `text`, `nomen`, and `markdown`. If the output is
+not JSON, the module's `output` setting decides how to read it:
+
+| `output` | Meaning |
+|---|---|
+| `text` (default) | Escaped text |
+| `html` | Raw HTML |
+| `nomen` | Parsed as NomenCode |
+| `markdown` | Converted to NomenCode, then parsed |
+
+`command` may be a string. In that case it runs through `cmd.exe /c` on Windows
+and `/bin/sh -c` elsewhere. Prefer the array form; it avoids shell quoting.
+
+`timeout_ms` defaults to 5000 and is clamped to 100–600000.
+
+A module that exits with a non-zero status, or exceeds its timeout, becomes an
+error diagnostic.
+
+## Configuration
+
+`nomencode.config.json` is optional. It is found by walking up from the input
+file or directory. Without it, the defaults are:
+
+| Setting | Default |
+|---|---|
+| `templates.paths` | `["templates"]` |
+| `templates.extensions` | `[".nomen", ".html"]` |
+| `templates.depth` | `16` |
+| `site.title` | `NomenCode` |
+| `serve.host` | `127.0.0.1` |
+| `serve.port` | `8080` |
+| `serve.index` | `["index.nomen", "index.html"]` |
+
+A complete configuration:
+
+```json
+{
+  "site": {
+    "title": "Example"
+  },
+  "templates": {
+    "paths": ["templates"],
+    "extensions": [".nomen", ".html"],
+    "prefixes": {"UI:": "ui"},
+    "depth": 16
+  },
+  "modules": {},
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 8080,
+    "index": ["index.nomen", "index.html"]
+  }
+}
+```
+
+Command-line `--host` and `--port` override the `serve` section.
+
+## Server
+
+`nomencode serve examples/site` starts a development server:
+
+- A request for a `.nomen` file parses and renders it as a page.
+- Other files are sent unchanged with a content type based on their extension.
+- A directory request uses the configured index files, or shows a directory
+  listing when no index exists.
+- Extension-less paths try `name.nomen`, `name/index.nomen`, `name.html`, and
+  `name/index.html`.
+- Dotfiles and `nomencode.config.json` are not served. Path traversal is
+  rejected.
+- A page with parse errors returns `500` and an HTML page listing diagnostics.
+- A page with `@redirect` returns `302`.
+
+The server is single-threaded and intended for local preview, not production.
+
+## Conversions
+
+`md` renders the parsed document as Markdown. Templates are expanded, modules
+run, and formatting maps to `**`, `*`, `~~`, backtick code spans, links, images,
+lists, quotes, and fenced code. Constructs without a Markdown equivalent use
+inline HTML (`<u>`, `<mark>`, `<sub>`, `<sup>`, `<small>`).
+
+`from-md` and `from-html` are best-effort:
+
+- Markdown headings map to NomenCode headings. Because NomenCode has no level-1
+  heading, `#` and `##` both become `::`.
+- Markdown tables and task lists have no NomenCode block representation; they
+  remain paragraph text.
+- HTML `table` becomes one line per row with cells separated by `|`.
+- Unknown HTML elements are unwrapped. `script`, `style`, and `head` are
+  dropped.
+- HTML entities are decoded.
+- Neither converter can represent every document exactly.
+
+## Project layout
+
+```
+src/
+  main.c        command line entry point
+  parser.c      blocks, inline syntax, diagnostics
+  config.c      nomencode.config.json and template lookup
+  template.c    template and module expansion
+  render_html.c HTML renderer
+  render_md.c   Markdown renderer
+  ast.c         JSON syntax tree
+  from_md.c     Markdown -> NomenCode
+  from_html.c   HTML -> NomenCode
+  server.c      static file server and page rendering
+  json.c        JSON parser and writer
+  util.c        memory, strings, paths, UTF-8
+  platform.c    files, directories, processes, clock
+examples/site/  runnable example with templates and modules
+tests/run.py    integration tests
+```
+
+## Tests
+
+```
+python tests/run.py
+```
+
+The suite covers the example site, HTML/Markdown conversion, syntax errors,
+strict mode, template recursion, configuration discovery, and the HTTP server.
+Set `NC_BIN` to test a different binary.

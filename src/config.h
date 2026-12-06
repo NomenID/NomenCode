@@ -1,0 +1,57 @@
+#ifndef NC_CONFIG_H
+#define NC_CONFIG_H
+
+#include "util.h"
+#include "json.h"
+
+typedef struct NcTemplatePrefix {
+    char *prefix;
+    char *dir;
+} NcTemplatePrefix;
+
+typedef struct NcModule {
+    char *name;
+    char *shell;
+    char **argv;
+    int argc;
+    char *language;
+    char *output;
+    char *trigger;
+    char *pattern_prefix;
+    char *pattern_suffix;
+    char *allow;
+    char *line_prefix;
+    int timeout_ms;
+} NcModule;
+
+typedef struct NcConfig {
+    NcArena *arena;
+    char *path;
+    char *dir;
+    char **template_dirs;
+    int template_dir_count;
+    char **template_exts;
+    int template_ext_count;
+    NcTemplatePrefix *prefixes;
+    int prefix_count;
+    NcModule *modules;
+    int module_count;
+    int template_depth;
+    char *site_title;
+    char **index_files;
+    int index_count;
+    char *host;
+    int port;
+} NcConfig;
+
+char *nc_config_find(NcArena *a, const char *start_path);
+NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_dir, char **err);
+NcConfig *nc_config_defaults(NcArena *a, const char *base_dir);
+
+const NcModule *nc_module_find(const NcConfig *cfg, const char *name);
+int nc_module_allows(const NcModule *m, const char *s, size_t len);
+
+int nc_template_find(NcConfig *cfg, const char *name, char **path_out, int *is_html);
+int nc_is_template_path(NcConfig *cfg, const char *path);
+
+#endif
