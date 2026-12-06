@@ -17,17 +17,20 @@
 #include <fcntl.h>
 #endif
 
-#define NC_VERSION "1.1.0"
+#define NC_VERSION "2.0"
 
 typedef struct Options {
     const char *config;
     const char *out;
     const char *host;
+    const char *links;
     int port;
     int strict;
     int quiet;
     int full;
     int force;
+    int safe;
+    int allow_modules;
 } Options;
 
 static void usage(FILE *f)
@@ -58,6 +61,9 @@ static void usage(FILE *f)
         "  --host <host>     Bind address for serve (default 127.0.0.1)\n"
         "  --port <port>     Port for serve (default 8080)\n"
         "  --force           Overwrite files for init\n"
+        "  --safe            Ignore config files and disable templates and modules\n"
+        "  --allow-modules   Run modules configured in the config file\n"
+        "  --links <path>    JSON map from link target to href (render)\n"
         "\n"
         "Use '-' as <file> to read from standard input.\n",
         f);
@@ -158,7 +164,16 @@ static NcConfig *load_config_for(const Options *opts, const char *path, NcArena 
 {
     char *err = NULL;
     NcConfig *cfg;
-    if (opts->config) {
+    if (opts->safe) {
+        char *base;
+        int is_dir = nc_path_is_dir(path);
+        if (is_dir) base = nc_path_abs(a, path);
+        else base = nc_dirname(a, nc_path_abs(a, path && path[0] ? path : "."));
+        cfg = nc_config_defaults(a, base);
+        cfg->template_dir_count = 0;
+        cfg->template_dirs = NULL;
+        cfg->modules_enabled = 0;
+    } else if (opts->config) {
         cfg = nc_config_load(a, opts->config, ".", &err);
     } else {
         char *found = nc_config_find(a, path && path[0] ? path : ".");
@@ -172,6 +187,14 @@ static NcConfig *load_config_for(const Options *opts, const char *path, NcArena 
         fprintf(stderr, "nomencode: config: %s\n", err ? err : "invalid configuration");
         *ok = 0;
         return NULL;
+    }
+    if (opts->allow_modules && !opts->safe) cfg->modules_enabled = 1;
+    if (opts->links) {
+        if (nc_config_load_links(cfg, opts->links, &err) != 0) {
+            fprintf(stderr, "nomencode: links: %s\n", err ? err : "invalid link map");
+            *ok = 0;
+            return NULL;
+        }
     }
     *ok = 1;
     return cfg;
@@ -683,6 +706,12 @@ static int nc_main(int argc, char **argv)
             opts.full = 1;
         } else if (nc_streq(arg, "--force")) {
             opts.force = 1;
+        } else if (nc_streq(arg, "--safe")) {
+            opts.safe = 1;
+        } else if (nc_streq(arg, "--allow-modules")) {
+            opts.allow_modules = 1;
+        } else if (nc_streq(arg, "--links")) {
+            if (i + 1 < argc) opts.links = argv[++i];
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "nomencode: unknown option %s\n", arg);
             free(pos);

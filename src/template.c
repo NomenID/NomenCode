@@ -225,6 +225,11 @@ int nc_expand_module(NcParser *p, const char *name, const char *match,
         nc_diag_error(p, line, col, "module '%s' is not configured", name);
         return 0;
     }
+    if (!p->cfg->modules_enabled) {
+        nc_diag_error(p, line, col,
+                      "module '%s' is disabled; start nomencode with --allow-modules", name);
+        return 0;
+    }
 
     NcBuf input;
     nc_buf_init(&input);

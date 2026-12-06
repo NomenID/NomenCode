@@ -51,7 +51,6 @@ All changes must keep the three-OS CI matrix green: Ubuntu, macOS, and Windows.
   `GPL-2.0-only OR GPL-3.0-only`.
 
 ## Configuration behavior
-
 Configuration is discovered in this order:
 
 1. `--config <path>`
@@ -70,6 +69,14 @@ Configuration is discovered in this order:
 
 Relative template and module paths resolve against the directory containing the
 selected config file. `nomencode config` prints the effective path and source.
+
+## Safe mode and modules
+
+Modules are configured under `modules` but do not run unless the config sets
+`"modules_enabled": true` or the command line includes `--allow-modules`.
+`--safe` ignores config discovery and disables file templates and modules; other
+programs use it when parsing untrusted input. `--links <path>` loads a JSON
+object that maps link targets to hrefs; a null value renders a red link.
 
 ## Code conventions
 

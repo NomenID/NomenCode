@@ -235,8 +235,13 @@ standard input and writes its result on standard output. The working directory
 is the directory containing `nomencode.config.json`, so relative script paths
 work as written.
 
+Modules are off by default. Add `"modules_enabled": true` to the config, or pass
+`--allow-modules` on the command line. `--safe` ignores config files and never
+starts modules or expands file templates.
+
 ```json
 {
+  "modules_enabled": true,
   "modules": {
     "upper": {
       "command": ["python", "modules/upper.py"],

@@ -111,8 +111,11 @@ static void render_text(NcBuf *out, const char *s)
 static void render_link(HtmlCtx *ctx, NcInline *n, NcBuf *out)
 {
     const char *target = n->text ? n->text : "";
+    const char *mapped = NULL;
     char *href = NULL;
-    if (nc_startswith(target, "plugin:")) {
+    if (nc_link_lookup(ctx->p->cfg, target, &mapped)) {
+        href = (char *)mapped;
+    } else if (nc_startswith(target, "plugin:")) {
         href = nc_arena_printf(ctx->p->arena, "/special/plugins#plugin-%s", target + 7);
     } else if (target[0] == '/' || target[0] == '#' || target[0] == '?') {
         href = (char *)target;

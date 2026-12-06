@@ -96,6 +96,11 @@ selected config file. This applies to global configs too: a config at
 | `prefixes` | object | Name prefix to subdirectory mapping |
 | `depth` | number | Maximum template recursion depth, 1–64 |
 
+### modules_enabled
+
+Boolean, default `false`. Modules configured under `modules` are parsed but do
+not run until this is `true` or the command line includes `--allow-modules`.
+
 ### modules
 
 An object keyed by module name. See [Modules](modules.md).

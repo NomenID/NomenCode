@@ -230,6 +230,57 @@ def test_module_colon_syntax():
         assert "FIRST" in proc.stdout, proc.stdout
 
 
+def test_module_gate():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        config = root / "nomencode.config.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "modules": {
+                        "hi": {"command": [sys.executable, "-c", "print('ok')"], "trigger": "function"}
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        page = root / "page.nomen"
+        page.write_text("{{#hi}}\n", encoding="utf-8")
+
+        proc = run(["render", str(page), "--config", str(config)])
+        assert proc.returncode == 1, proc.stdout
+        assert "disabled" in proc.stderr, proc.stderr
+
+        proc = run(["render", str(page), "--config", str(config), "--allow-modules"], check=True)
+        assert "ok" in proc.stdout, proc.stdout
+
+
+def test_safe_link_map():
+    with tempfile.TemporaryDirectory() as tmp:
+        links = Path(tmp) / "links.json"
+        links.write_text(
+            json.dumps({"install": "/w/install", "missing": None}),
+            encoding="utf-8",
+        )
+        proc = run(
+            ["render", "-", "--safe", "--links", str(links)],
+            stdin="{link:install|安装} {link:missing|坏链}\n",
+            check=True,
+        )
+        assert '<a href="/w/install" class="nc-internal">安装</a>' in proc.stdout, proc.stdout
+        assert '<span class="nc-redlink">坏链</span>' in proc.stdout, proc.stdout
+
+
+def test_offnomen():
+    proc = run(
+        ["render", "-", "--safe"],
+        stdin="A <offnomen>{b}x{/b}</offnomen> B\n",
+        check=True,
+    )
+    assert "{b}x{/b}" in proc.stdout, proc.stdout
+    assert "<strong>" not in proc.stdout, proc.stdout
+
+
 def test_redirect_and_output_file():
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "redirect.nomen"
@@ -366,6 +417,9 @@ def main():
         ("syntax error", test_syntax_error),
         ("strict warnings", test_strict_warning),
         ("template recursion", test_template_recursion),
+        ("module gate", test_module_gate),
+        ("safe link map", test_safe_link_map),
+        ("offnomen", test_offnomen),
         ("module colon syntax", test_module_colon_syntax),
         ("redirect and output file", test_redirect_and_output_file),
         ("user global config", test_user_global_config),

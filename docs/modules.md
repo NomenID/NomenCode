@@ -7,10 +7,15 @@ sort: 60
 Modules let NomenCode call an external command during parsing. The command can
 be written in any language that is installed on the machine.
 
+Modules do not run unless the config sets `"modules_enabled": true` or the
+command line includes `--allow-modules`. `--safe` ignores the config file and
+disables both modules and file templates.
+
 ## Configuration
 
 ```json
 {
+  "modules_enabled": true,
   "modules": {
     "upper": {
       "command": ["python", "modules/upper.py"],

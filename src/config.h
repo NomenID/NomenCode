@@ -16,6 +16,11 @@ typedef struct NcSymbol {
     char *to;
 } NcSymbol;
 
+typedef struct NcLink {
+    char *from;
+    char *to;
+} NcLink;
+
 typedef struct NcModule {
     char *name;
     char *shell;
@@ -45,6 +50,9 @@ typedef struct NcConfig {
     int module_count;
     NcSymbol *symbols;
     int symbol_count;
+    NcLink *links;
+    int link_count;
+    int modules_enabled;
     int template_depth;
     char *site_title;
     char **index_files;
@@ -61,6 +69,8 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir);
 
 const NcModule *nc_module_find(const NcConfig *cfg, const char *name);
 int nc_module_allows(const NcModule *m, const char *s, size_t len);
+int nc_link_lookup(const NcConfig *cfg, const char *target, const char **to);
+int nc_config_load_links(NcConfig *cfg, const char *path, char **err);
 
 int nc_template_find(NcConfig *cfg, const char *name, char **path_out, int *is_html);
 int nc_is_template_path(NcConfig *cfg, const char *path);

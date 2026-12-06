@@ -480,12 +480,12 @@ static NcInline *parse_inline(NcParser *p, int start_line, const char *s, size_t
             size_t tag_end = i + 9;
             while (tag_end < len && s[tag_end] != '>') tag_end++;
             if (tag_end < len) {
-                const char *close = find_ci(s + tag_end + 1, len - tag_end - 1, "</offnomen>", 12);
+                const char *close = find_ci(s + tag_end + 1, len - tag_end - 1, "</offnomen>", 11);
                 if (close) {
                     size_t inner_start = tag_end + 1;
                     size_t inner_len = (size_t)(close - (s + inner_start));
                     add_text_bytes(&st, s + inner_start, inner_len, node_line, node_col);
-                    size_t consume = (size_t)(close - (s + i)) + 12;
+                    size_t consume = (size_t)(close - (s + i)) + 11;
                     nc_utf8_advance(s + i, consume, &line, &col);
                     i += consume;
                     continue;

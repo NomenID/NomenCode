@@ -44,6 +44,7 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir)
     cfg->template_exts[1] = nc_arena_strdup(a, ".html");
 
     cfg->template_depth = 16;
+    cfg->modules_enabled = 0;
     cfg->site_title = nc_arena_strdup(a, "NomenCode");
     cfg->index_count = 2;
     cfg->index_files = (char **)nc_arena_alloc(a, sizeof(char *) * 2);
@@ -238,6 +239,7 @@ NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_d
     }
 
     NcJson *modules = nc_json_get(root, "modules");
+    cfg->modules_enabled = nc_json_get_bool(nc_json_get(root, "modules_enabled"), 0);
     if (modules && modules->type == NC_JSON_OBJECT) {
         int n = 0;
         NcJsonMember *m;
@@ -497,5 +499,60 @@ int nc_is_template_path(NcConfig *cfg, const char *path)
         size_t n = strlen(dir);
         if (strncmp(norm, dir, n) == 0 && (norm[n] == '/' || norm[n] == '\0')) return 1;
     }
+    return 0;
+}
+
+int nc_link_lookup(const NcConfig *cfg, const char *target, const char **to)
+{
+    if (!cfg || !target) return 0;
+    int i;
+    for (i = 0; i < cfg->link_count; i++) {
+        if (nc_streq(cfg->links[i].from, target)) {
+            if (to) *to = cfg->links[i].to;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int nc_config_load_links(NcConfig *cfg, const char *path, char **err)
+{
+    if (err) *err = NULL;
+    size_t len = 0;
+    char *read_err = NULL;
+    char *text = nc_read_file(cfg->arena, path, &len, &read_err);
+    if (!text) {
+        if (err) *err = nc_arena_printf(cfg->arena, "cannot read %s: %s", path,
+                                        read_err ? read_err : "unknown error");
+        free(read_err);
+        return -1;
+    }
+
+    char *json_err = NULL;
+    NcJson *root = nc_json_parse(cfg->arena, text, len, &json_err);
+    if (!root || root->type != NC_JSON_OBJECT) {
+        if (err) *err = nc_arena_printf(cfg->arena, "%s: %s", path,
+                                        json_err ? json_err : "links must be an object");
+        return -1;
+    }
+
+    int n = 0;
+    NcJsonMember *m;
+    for (m = root->members; m; m = m->next) n++;
+    if (n == 0) return 0;
+
+    cfg->links = (NcLink *)nc_arena_alloc(cfg->arena, sizeof(NcLink) * (size_t)n);
+    for (m = root->members; m; m = m->next) {
+        if (m->value->type != NC_JSON_STRING && !nc_json_is_null(m->value)) {
+            if (err) *err = nc_arena_printf(cfg->arena, "link '%s' must be a string or null", m->key);
+            return -1;
+        }
+        cfg->links[cfg->link_count].from = nc_arena_strdup(cfg->arena, m->key);
+        cfg->links[cfg->link_count].to = m->value->type == NC_JSON_STRING
+            ? nc_arena_strdup(cfg->arena, m->value->string)
+            : NULL;
+        cfg->link_count++;
+    }
+
     return 0;
 }

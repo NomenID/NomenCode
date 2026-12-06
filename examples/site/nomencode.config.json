@@ -9,6 +9,7 @@
       "UI:": "ui"
     }
   },
+  "modules_enabled": true,
   "modules": {
     "emoji": {      "command": ["node", "modules/emoji.js"],
       "language": "js",
