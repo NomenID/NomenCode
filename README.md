@@ -1,5 +1,7 @@
 # NomenCode
 
+[![CI](https://github.com/NomenID/NomenCode/actions/workflows/ci.yml/badge.svg)](https://github.com/NomenID/NomenCode/actions/workflows/ci.yml)
+
 A C11 implementation of the NomenCode content language, with a command-line
 toolchain and a small web server. NomenCode documents use the `.nomen` extension.
 
@@ -17,24 +19,37 @@ document directives, converters, and a development server.
    +-- server: renders .nomen, serves other files unchanged
 ```
 
+## Platforms
+
+Windows, Linux, and macOS are supported from the same source. CI builds and runs
+the test suite on all three.
+
 ## Build
 
-MSVC (Visual Studio 2022 or newer):
+Windows, from a normal command prompt:
 
 ```
 build.bat
 ```
 
-This writes `build\nomencode.exe`. The script calls `vcvars64.bat` from the
-Visual Studio installation and links `ws2_32.lib`.
+This writes `build\nomencode.exe`. The script locates Visual Studio through
+`vswhere` and links `ws2_32.lib`.
 
-GCC or Clang:
+All platforms, with CMake:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+The binary is `build/nomencode` on Linux and macOS, and
+`build/Release/nomencode.exe` with a multi-config Visual Studio generator.
+
+Linux and macOS can also use the Makefile:
 
 ```
 make
 ```
-
-The Makefile expects a POSIX environment. On Windows it links `ws2_32`.
 
 The source is C11 and has no third-party dependencies.
 
@@ -49,6 +64,7 @@ nomencode md <file>                  Convert NomenCode to Markdown
 nomencode from-md <file>             Convert Markdown to NomenCode
 nomencode from-html <file>           Convert HTML to NomenCode
 nomencode serve <dir>                Serve a directory over HTTP
+nomencode config [path]              Show the effective configuration
 nomencode init [dir]                 Write a starter nomencode.config.json
 nomencode version                    Print the version
 ```
@@ -304,8 +320,35 @@ Use a module when the replacement needs arguments, page context, or code.
 
 ## Configuration
 
-`nomencode.config.json` is optional. It is found by walking up from the input
-file or directory. Without it, the defaults are:
+`nomencode.config.json` is optional. Configuration is selected in this order:
+
+1. `--config <path>`
+2. The nearest `nomencode.config.json` in the input file's directory or a parent
+   directory
+3. The user-global config
+4. The system-global config
+
+`nomencode config [path]` prints the effective path, where it came from, the
+template directories, and the module and symbol counts.
+
+User-global locations:
+
+| System | Path |
+|---|---|
+| Windows | `%USERPROFILE%\.nomen\nomencode\config.json` |
+| Linux | `$XDG_CONFIG_HOME/nomen/nomencode/config.json`, or `$HOME/.config/nomen/nomencode/config.json` |
+| macOS | `$HOME/Library/Application Support/nomen/nomencode/config.json`, falling back to `$HOME/.config/nomen/nomencode/config.json` |
+
+System-global locations:
+
+| System | Path |
+|---|---|
+| Windows | `%SystemDrive%\nomen\nomencode\config.json` |
+| Linux | `/etc/nomen/nomencode/config.json` |
+| macOS | `/Library/Application Support/nomen/nomencode/config.json`, falling back to `/etc/nomen/nomencode/config.json` |
+
+Relative template and module paths resolve against the directory containing the
+selected config file. Without any config file, the defaults are:
 
 | Setting | Default |
 |---|---|
@@ -399,6 +442,9 @@ src/
   platform.c    files, directories, processes, clock
 examples/site/  runnable example with templates and modules
 tests/run.py    integration tests
+CMakeLists.txt  CMake build for all platforms
+LICENSES/       GPLv2 and GPLv3 texts
+AGENTS.md       build and contribution notes for coding agents
 ```
 
 ## Library use
@@ -432,4 +478,18 @@ python tests/run.py
 
 The suite covers the example site, HTML/Markdown conversion, syntax errors,
 strict mode, template recursion, configuration discovery, and the HTTP server.
-Set `NC_BIN` to test a different binary.
+Set `NC_BIN` to test a different binary. GitHub Actions runs the same suite on
+Ubuntu, macOS, and Windows.
+
+## License
+
+NomenCode is dual-licensed under the GNU General Public License, version 2 only,
+or version 3 only. You may choose either license:
+
+```
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
+```
+
+Later versions of the GPL do not apply. The full texts are in
+`LICENSES/GPL-2.0-only.txt` and `LICENSES/GPL-3.0-only.txt`.
+

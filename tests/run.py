@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
+
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -11,15 +14,50 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = Path(os.environ.get("NC_BIN", ROOT / "build" / "nomencode.exe"))
-if not BIN.exists():
-    BIN = ROOT / "nomencode"
+
+
+def find_binary():
+    configured = os.environ.get("NC_BIN")
+    if configured:
+        return Path(configured)
+    if os.name == "nt":
+        names = [
+            ROOT / "build" / "nomencode.exe",
+            ROOT / "build" / "Release" / "nomencode.exe",
+            ROOT / "build" / "Debug" / "nomencode.exe",
+            ROOT / "nomencode.exe",
+        ]
+    else:
+        names = [
+            ROOT / "build" / "nomencode",
+            ROOT / "nomencode",
+            ROOT / "build" / "Release" / "nomencode",
+            ROOT / "build" / "Debug" / "nomencode",
+        ]
+    for path in names:
+        if path.exists():
+            return path
+    return names[0]
+
+
+BIN = find_binary()
 
 passed = 0
 failed = 0
+skipped = 0
 
 
-def run(args, stdin=None, cwd=ROOT, check=False):
+class Skip(Exception):
+    pass
+
+
+def require(*commands):
+    missing = [name for name in commands if shutil.which(name) is None]
+    if missing:
+        raise Skip("missing " + ", ".join(missing))
+
+
+def run(args, stdin=None, cwd=ROOT, check=False, env=None):
     proc = subprocess.run(
         [str(BIN)] + args,
         input=stdin,
@@ -29,6 +67,7 @@ def run(args, stdin=None, cwd=ROOT, check=False):
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=env,
     )
     if check and proc.returncode != 0:
         raise AssertionError(
@@ -38,11 +77,14 @@ def run(args, stdin=None, cwd=ROOT, check=False):
 
 
 def test(name, fn):
-    global passed, failed
+    global passed, failed, skipped
     try:
         fn()
         passed += 1
         print(f"PASS {name}")
+    except Skip as exc:
+        skipped += 1
+        print(f"SKIP {name}: {exc}")
     except Exception as exc:
         failed += 1
         print(f"FAIL {name}: {exc}")
@@ -55,11 +97,13 @@ def test_check_example():
 
 
 def test_run_example():
+    require("node", "python")
     proc = run(["run", "examples/site/index.nomen"], check=True)
     assert ": OK" in proc.stdout, proc.stdout
 
 
 def test_render_example():
+    require("node", "python")
     proc = run(["render", "examples/site/index.nomen", "--full"], check=True)
     html = proc.stdout
     for needle in [
@@ -85,6 +129,7 @@ def test_ast():
 
 
 def test_markdown():
+    require("node", "python")
     proc = run(["md", "examples/site/index.nomen"], check=True)
     md = proc.stdout
     assert "## Welcome" in md
@@ -165,6 +210,7 @@ def fetch(url):
 
 
 def test_module_colon_syntax():
+    require("python")
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "colon.nomen"
         page.write_text("{{#upper:first|second}}\n", encoding="utf-8")
@@ -187,7 +233,66 @@ def test_redirect_and_output_file():
         assert "url=/about.nomen" in html
 
 
+def user_config_path(home):
+    if os.name == "nt":
+        return home / ".nomen" / "nomencode" / "config.json"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "nomen" / "nomencode" / "config.json"
+    return home / ".config" / "nomen" / "nomencode" / "config.json"
+
+
+def test_user_global_config():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        home = root / "home"
+        site = root / "site"
+        home.mkdir()
+        site.mkdir()
+        config_path = user_config_path(home)
+        config_path.parent.mkdir(parents=True)
+        templates = config_path.parent / "templates"
+        templates.mkdir()
+        (templates / "Global.nomen").write_text(":: From the user config\n", encoding="utf-8")
+        config_path.write_text(
+            json.dumps(
+                {
+                    "site": {"title": "Global title"},
+                    "templates": {"paths": ["templates"], "extensions": [".nomen"]},
+                }
+            ),
+            encoding="utf-8",
+        )
+        page = site / "index.nomen"
+        page.write_text("{{Global}}\n", encoding="utf-8")
+
+        env = os.environ.copy()
+        env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
+        env["XDG_CONFIG_HOME"] = ""
+        proc = run(["render", str(page), "--full"], env=env, check=True)
+        assert "<h2>From the user config</h2>" in proc.stdout, proc.stdout
+        assert "<title>Global title</title>" in proc.stdout
+
+        info = run(["config", str(site)], env=env, check=True)
+        assert str(config_path).replace("\\", "/")[-40:] in info.stdout.replace("\\", "/")
+        assert "(user-global)" in info.stdout
+
+        local = site / "nomencode.config.json"
+        local.write_text(
+            json.dumps(
+                {
+                    "site": {"title": "Local title"},
+                    "templates": {"paths": [str(templates)], "extensions": [".nomen"]},
+                }
+            ),
+            encoding="utf-8",
+        )
+        proc = run(["render", str(page), "--full"], env=env, check=True)
+        assert "<title>Local title</title>" in proc.stdout
+
+
 def test_server():
+    require("node", "python")
     port = free_port()
     proc = subprocess.Popen(
         [str(BIN), "serve", "examples/site", "--port", str(port)],
@@ -253,12 +358,13 @@ def main():
         ("template recursion", test_template_recursion),
         ("module colon syntax", test_module_colon_syntax),
         ("redirect and output file", test_redirect_and_output_file),
+        ("user global config", test_user_global_config),
         ("http server", test_server),
         ("init config", test_init),
     ]
     for name, fn in tests:
         test(name, fn)
-    print(f"\n{passed} passed, {failed} failed")
+    print(f"\n{passed} passed, {skipped} skipped, {failed} failed")
     return 1 if failed else 0
 
 

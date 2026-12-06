@@ -1,4 +1,6 @@
 build/
+/nomencode
+/nomencode.exe
 *.obj
-*.exe
-AGENTS.md
+AGENTS.private.md
+!AGENTS.md

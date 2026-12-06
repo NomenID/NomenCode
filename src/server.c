@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
+
 #include "server.h"
 #include "parser.h"
 #include "render.h"
@@ -20,6 +22,8 @@ typedef SOCKET nc_socket;
 #else
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/select.h>
+#include <sys/time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>

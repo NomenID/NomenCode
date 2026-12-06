@@ -1,0 +1,95 @@
+# Agent notes
+
+Instructions for coding agents and contributors working on NomenCode.
+
+## Build and test
+
+Windows, from a normal command prompt:
+
+```
+build.bat
+```
+
+The script finds Visual Studio through `vswhere`, so it does not depend on a
+specific installation directory.
+
+Linux and macOS:
+
+```
+make
+```
+
+or, for all platforms:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+Run the integration suite from the repository root:
+
+```
+python tests/run.py
+```
+
+Set `NC_BIN` to test a binary outside the default locations. The suite needs
+Python; the example site also uses `node` and `python` for its modules, and those
+tests are skipped when a runtime is missing.
+
+All changes must keep the three-OS CI matrix green: Ubuntu, macOS, and Windows.
+
+## Platform rules
+
+- The project is C11 with no third-party dependencies.
+- Keep operating-system code in `src/platform.c`, plus the clearly marked path
+  blocks in `src/config.c` and `src/server.c`.
+- Do not break UTF-8 paths. Windows file and environment access goes through
+  the wide-character helpers in `src/platform.c`.
+- The HTTP server is IPv4 and single-threaded by design. Do not add a dependency
+  on a threading library.
+- New source files need an `SPDX-License-Identifier` line:
+  `GPL-2.0-only OR GPL-3.0-only`.
+
+## Configuration behavior
+
+Configuration is discovered in this order:
+
+1. `--config <path>`
+2. `nomencode.config.json` in the input file's directory or a parent directory
+3. User-global configuration:
+   - Windows: `%USERPROFILE%\.nomen\nomencode\config.json`
+   - Linux: `$XDG_CONFIG_HOME/nomen/nomencode/config.json`, or
+     `$HOME/.config/nomen/nomencode/config.json`
+   - macOS: `$HOME/Library/Application Support/nomen/nomencode/config.json`,
+     with `$HOME/.config/nomen/nomencode/config.json` as fallback
+4. System-global configuration:
+   - Windows: `%SystemDrive%\nomen\nomencode\config.json`
+   - Linux: `/etc/nomen/nomencode/config.json`
+   - macOS: `/Library/Application Support/nomen/nomencode/config.json`, with
+     `/etc/nomen/nomencode/config.json` as fallback
+
+Relative template and module paths resolve against the directory containing the
+selected config file. `nomencode config` prints the effective path and source.
+
+## Code conventions
+
+- All parser and syntax-tree allocations use `NcArena`; render output is a
+  separately allocated string.
+- Do not add compatibility shims for unused behavior. Remove dead code.
+- Comments are short and only explain constraints the code cannot show. This is
+  a public repository: no internal notes, credentials, hostnames, or absolute
+  developer paths.
+- Keep CLI output in English and keep `.nomen` syntax compatible with the user
+  documentation in `README.md`.
+
+## Tests
+
+Add or update a case in `tests/run.py` when changing parsing, rendering,
+conversion, configuration discovery, or the server. At minimum run:
+
+```
+build/nomencode check examples/site
+python tests/run.py
+```
+
+Do not commit `build/`, compiled binaries, private notes, or temporary scripts.

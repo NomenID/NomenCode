@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
+
 #include "platform.h"
 #include "util.h"
 
@@ -110,6 +112,16 @@ int nc_plat_list_dir(const char *path, int (*cb)(const char *name, void *ud), vo
 unsigned long nc_plat_now_ms(void)
 {
     return (unsigned long)GetTickCount64();
+}
+
+char *nc_plat_getenv(const char *name)
+{
+    wchar_t *wname = nc_utf8_to_wide(name);
+    if (!wname) return NULL;
+    wchar_t *value = _wgetenv(wname);
+    free(wname);
+    if (!value) return NULL;
+    return nc_wide_to_utf8(value);
 }
 
 static void append_quoted_arg(NcBuf *b, const char *arg)
@@ -395,6 +407,12 @@ unsigned long nc_plat_now_ms(void)
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
     return (unsigned long)ts.tv_sec * 1000ul + (unsigned long)(ts.tv_nsec / 1000000);
+}
+
+char *nc_plat_getenv(const char *name)
+{
+    const char *value = getenv(name);
+    return value ? nc_xstrdup(value) : NULL;
 }
 
 int nc_plat_run(const char *cwd, char *const argv[], const char *input, size_t input_len,

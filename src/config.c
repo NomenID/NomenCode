@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
+
 #include "config.h"
 #include "platform.h"
 
@@ -298,8 +300,86 @@ char *nc_config_find(NcArena *a, const char *start_path)
         if (nc_streq(parent, dir)) break;
         dir = parent;
     }
+
+    char *user = nc_config_user_global(a);
+    if (user && nc_path_is_file(user)) return user;
+    char *system = nc_config_system_global(a);
+    if (system && nc_path_is_file(system)) return system;
     return NULL;
 }
+
+static char *env_norm(NcArena *a, const char *name)
+{
+    char *value = nc_plat_getenv(name);
+    if (!value || !value[0]) {
+        free(value);
+        return NULL;
+    }
+    char *norm = nc_path_norm(a, value);
+    free(value);
+    return norm;
+}
+
+static char *global_config_path(NcArena *a, const char *base)
+{
+    char *nomen_dir = nc_join_path(a, base, "nomencode");
+    return nc_join_path(a, nomen_dir, "config.json");
+}
+
+#if defined(_WIN32)
+char *nc_config_user_global(NcArena *a)
+{
+    char *home = env_norm(a, "USERPROFILE");
+    if (!home) {
+        char *drive = env_norm(a, "HOMEDRIVE");
+        char *rest = env_norm(a, "HOMEPATH");
+        if (!drive || !rest) return NULL;
+        home = nc_path_norm(a, nc_arena_printf(a, "%s%s", drive, rest));
+    }
+    return global_config_path(a, nc_join_path(a, home, ".nomen"));
+}
+
+char *nc_config_system_global(NcArena *a)
+{
+    char *drive = env_norm(a, "SystemDrive");
+    if (!drive) drive = nc_arena_strdup(a, "C:");
+    return global_config_path(a, nc_join_path(a, drive, "nomen"));
+}
+#elif defined(__APPLE__)
+char *nc_config_user_global(NcArena *a)
+{
+    char *home = env_norm(a, "HOME");
+    if (!home) return NULL;
+    char *primary = global_config_path(a, nc_join_path(a, home, "Library/Application Support/nomen"));
+    if (nc_path_is_file(primary)) return primary;
+    char *fallback = global_config_path(a, nc_join_path(a, nc_join_path(a, home, ".config"), "nomen"));
+    if (nc_path_is_file(fallback)) return fallback;
+    return primary;
+}
+
+char *nc_config_system_global(NcArena *a)
+{
+    char *primary = global_config_path(a, nc_arena_strdup(a, "/Library/Application Support/nomen"));
+    if (nc_path_is_file(primary)) return primary;
+    char *fallback = global_config_path(a, nc_arena_strdup(a, "/etc/nomen"));
+    if (nc_path_is_file(fallback)) return fallback;
+    return primary;
+}
+#else
+char *nc_config_user_global(NcArena *a)
+{
+    char *xdg = env_norm(a, "XDG_CONFIG_HOME");
+    if (xdg) return global_config_path(a, nc_join_path(a, xdg, "nomen"));
+    char *home = env_norm(a, "HOME");
+    if (!home) return NULL;
+    return global_config_path(a, nc_join_path(a, nc_join_path(a, home, ".config"), "nomen"));
+}
+
+char *nc_config_system_global(NcArena *a)
+{
+    return global_config_path(a, nc_arena_strdup(a, "/etc/nomen"));
+}
+#endif
 
 const NcModule *nc_module_find(const NcConfig *cfg, const char *name)
 {

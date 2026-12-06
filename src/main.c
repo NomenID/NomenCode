@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
+
 #include "config.h"
 #include "parser.h"
 #include "render.h"
@@ -42,6 +44,7 @@ static void usage(FILE *f)
         "  nomencode from-md <file>             Convert Markdown to NomenCode\n"
         "  nomencode from-html <file>           Convert HTML to NomenCode\n"
         "  nomencode serve <dir>                Serve a directory over HTTP\n"
+        "  nomencode config [path]              Show the effective configuration\n"
         "  nomencode init [dir]                 Write a starter nomencode.config.json\n"
         "  nomencode version                    Print the version\n"
         "\n"
@@ -434,6 +437,60 @@ static int cmd_serve(const char *dir, const Options *opts)
     return rc;
 }
 
+static int cmd_config(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    const char *target = path && path[0] ? path : ".";
+
+    char *found;
+    if (opts->config) found = nc_path_abs(&arena, opts->config);
+    else found = nc_config_find(&arena, target);
+
+    char *user = nc_config_user_global(&arena);
+    char *system = nc_config_system_global(&arena);
+
+    printf("user-global:   %s%s\n", user ? user : "(unavailable)",
+           user && nc_path_is_file(user) ? " [found]" : "");
+    printf("system-global: %s%s\n", system ? system : "(unavailable)",
+           system && nc_path_is_file(system) ? " [found]" : "");
+
+    const char *source = "defaults";
+    if (opts->config) source = "explicit";
+    else if (found && user && nc_streq(found, user)) source = "user-global";
+    else if (found && system && nc_streq(found, system)) source = "system-global";
+    else if (found) source = "project";
+
+    if (found) printf("effective:     %s (%s)\n", found, source);
+    else printf("effective:     defaults (no config file found)\n");
+
+    char *base;
+    int is_dir = 0;
+    char *abs = nc_path_abs(&arena, target);
+    if (nc_plat_stat(abs, &is_dir) == 0 && is_dir) base = abs;
+    else base = nc_dirname(&arena, abs);
+
+    char *err = NULL;
+    NcConfig *cfg = nc_config_load(&arena, found, base, &err);
+    if (!cfg) {
+        fprintf(stderr, "nomencode: config: %s\n", err ? err : "invalid configuration");
+        nc_arena_free(&arena);
+        return 2;
+    }
+
+    printf("site title:    %s\n", cfg->site_title ? cfg->site_title : "");
+    printf("templates:     ");
+    int i;
+    for (i = 0; i < cfg->template_dir_count; i++) {
+        if (i) printf(", ");
+        printf("%s", cfg->template_dirs[i]);
+    }
+    printf("\nmodules:       %d\n", cfg->module_count);
+    printf("symbols:       %d\n", cfg->symbol_count);
+    nc_arena_free(&arena);
+    return 0;
+}
+
 static int cmd_init(const char *dir, const Options *opts)
 {
     NcArena arena;
@@ -554,6 +611,9 @@ static int nc_main(int argc, char **argv)
     } else if (nc_strieq(cmd, "serve")) {
         if (pos_count != 1) fputs("nomencode: serve needs one directory\n", stderr);
         else rc = cmd_serve(pos[0], &opts);
+    } else if (nc_strieq(cmd, "config")) {
+        if (pos_count > 1) fputs("nomencode: config takes one optional path\n", stderr);
+        else rc = cmd_config(pos_count == 1 ? pos[0] : ".", &opts);
     } else if (nc_strieq(cmd, "init")) {
         if (pos_count > 1) fputs("nomencode: init takes one optional directory\n", stderr);
         else rc = cmd_init(pos_count == 1 ? pos[0] : ".", &opts);

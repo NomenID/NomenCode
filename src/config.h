@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
+
 #ifndef NC_CONFIG_H
 #define NC_CONFIG_H
 
@@ -52,6 +54,8 @@ typedef struct NcConfig {
 } NcConfig;
 
 char *nc_config_find(NcArena *a, const char *start_path);
+char *nc_config_user_global(NcArena *a);
+char *nc_config_system_global(NcArena *a);
 NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_dir, char **err);
 NcConfig *nc_config_defaults(NcArena *a, const char *base_dir);
 

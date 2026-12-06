@@ -1,8 +1,25 @@
 @echo off
+rem SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
 setlocal
-call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
-if errorlevel 1 exit /b 1
+
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" set "VSWHERE=%ProgramFiles%\Microsoft Visual Studio\Installer\vswhere.exe"
+
+set "VSINSTALL="
+if exist "%VSWHERE%" (
+    for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+)
+
+if defined VSINSTALL if exist "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" >nul
+
+where cl >nul 2>nul
+if errorlevel 1 (
+    echo Visual Studio C++ tools were not found.
+    echo Install the "Desktop development with C++" workload, or run this from a Developer Command Prompt.
+    exit /b 1
+)
+
 if not exist build mkdir build
-cl /nologo /std:c11 /W3 /O2 /D_CRT_SECURE_NO_WARNINGS /Fo:build\ /Fe:build\nomencode.exe src\*.c /link ws2_32.lib
+cl /nologo /std:c11 /W4 /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS /Fo:build\ /Fe:build\nomencode.exe src\*.c /link ws2_32.lib
 if errorlevel 1 exit /b 1
 echo Built build\nomencode.exe

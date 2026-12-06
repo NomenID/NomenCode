@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
+
 #ifndef NC_PLATFORM_H
 #define NC_PLATFORM_H
 
@@ -12,6 +14,7 @@ int nc_plat_list_dir(const char *path, int (*cb)(const char *name, void *ud), vo
 int nc_plat_run(const char *cwd, char *const argv[], const char *input, size_t input_len,
                 int timeout_ms, char **out, size_t *out_len, char **err);
 unsigned long nc_plat_now_ms(void);
+char *nc_plat_getenv(const char *name);
 
 #ifdef _WIN32
 wchar_t *nc_utf8_to_wide(const char *s);

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
+
 let input = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { input += chunk; });
