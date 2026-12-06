@@ -436,6 +436,7 @@ int nc_path_is_file(const char *path)
 
 char *nc_read_file(NcArena *a, const char *path, size_t *len, char **err)
 {
+    (void)a;
     FILE *f = nc_plat_fopen(path, "rb");
     if (!f) {
         if (err) *err = nc_xstrdup("cannot open file");

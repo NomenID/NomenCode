@@ -163,6 +163,29 @@ def fetch(url):
         return exc.code, exc.read().decode("utf-8", "replace")
 
 
+def test_module_colon_syntax():
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "colon.nomen"
+        page.write_text("{{#upper:first|second}}\n", encoding="utf-8")
+        proc = run(
+            ["render", str(page), "--config", "examples/site/nomencode.config.json"],
+            check=True,
+        )
+        assert "FIRST" in proc.stdout, proc.stdout
+
+
+def test_redirect_and_output_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "redirect.nomen"
+        page.write_text("@redirect|target=/about.nomen\n", encoding="utf-8")
+        out = Path(tmp) / "page.html"
+        proc = run(["render", str(page), "--full", "-o", str(out)], check=True)
+        assert proc.stdout == ""
+        html = out.read_text(encoding="utf-8")
+        assert 'http-equiv="refresh"' in html
+        assert "url=/about.nomen" in html
+
+
 def test_server():
     port = free_port()
     proc = subprocess.Popen(
@@ -227,6 +250,8 @@ def main():
         ("syntax error", test_syntax_error),
         ("strict warnings", test_strict_warning),
         ("template recursion", test_template_recursion),
+        ("module colon syntax", test_module_colon_syntax),
+        ("redirect and output file", test_redirect_and_output_file),
         ("http server", test_server),
         ("init config", test_init),
     ]

@@ -381,6 +381,29 @@ examples/site/  runnable example with templates and modules
 tests/run.py    integration tests
 ```
 
+## Library use
+
+The command-line tool is a thin wrapper around the same API. A minimal host
+program links the files in `src/` and uses `config.h`, `parser.h`, and
+`render.h`:
+
+```c
+NcArena arena;
+nc_arena_init(&arena);
+
+NcConfig *cfg = nc_config_defaults(&arena, ".");
+NcParser *p = nc_parser_new(&arena, cfg, "page.nomen");
+NcDoc *doc = nc_parse(p, source, strlen(source));
+char *html = nc_render_html(p, doc, 1);
+
+fputs(html, stdout);
+free(html);
+nc_arena_free(&arena);
+```
+
+All parser, configuration, and syntax-tree allocations live in the arena and are
+released together. Rendered output is a separately allocated string.
+
 ## Tests
 
 ```
