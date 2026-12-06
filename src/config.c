@@ -53,6 +53,11 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir)
     cfg->index_files[1] = nc_arena_strdup(a, "index.html");
     cfg->host = nc_arena_strdup(a, "127.0.0.1");
     cfg->port = 32919;
+    cfg->serve_static = 1;
+    cfg->serve_list = 1;
+    cfg->denied_status = 404;
+    cfg->denied_body = nc_arena_strdup(a, "Not Found\n");
+    cfg->redirect_status = 302;
     return cfg;
 }
 
@@ -178,6 +183,40 @@ static int parse_prefixes(NcConfig *cfg, const NcJson *obj, char **err)
     return 0;
 }
 
+static int parse_static_mode(const char *value, int *out)
+{
+    if (nc_strieq(value, "allow") || nc_strieq(value, "on") ||
+        nc_strieq(value, "true") || nc_strieq(value, "yes")) {
+        *out = 1;
+        return 0;
+    }
+    if (nc_strieq(value, "deny") || nc_strieq(value, "off") ||
+        nc_strieq(value, "false") || nc_strieq(value, "no") ||
+        nc_strieq(value, "nomen") || nc_strieq(value, "documents") ||
+        nc_strieq(value, "only-nomen")) {
+        *out = 0;
+        return 0;
+    }
+    return -1;
+}
+
+static char **read_extensions(NcConfig *cfg, const NcJson *arr, int *count)
+{
+    *count = 0;
+    int n = nc_json_array_len(arr);
+    if (n <= 0) return NULL;
+    char **out = (char **)nc_arena_alloc(cfg->arena, sizeof(char *) * (size_t)n);
+    int i;
+    for (i = 0; i < n; i++) {
+        const char *s = nc_json_get_string(nc_json_array_at(arr, i), NULL);
+        if (!s || !s[0]) continue;
+        out[*count] = s[0] == '.' ? nc_arena_strdup(cfg->arena, s)
+                                  : nc_arena_printf(cfg->arena, ".%s", s);
+        (*count)++;
+    }
+    return out;
+}
+
 NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_dir, char **err)
 {
     if (err) *err = NULL;
@@ -282,6 +321,59 @@ NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_d
         if (count > 0) {
             cfg->index_files = index;
             cfg->index_count = count;
+        }
+
+        NcJson *static_value = nc_json_get(serve, "static");
+        if (static_value && static_value->type != NC_JSON_NULL) {
+            int mode = cfg->serve_static;
+            if (static_value->type == NC_JSON_BOOL) {
+                mode = static_value->boolean ? 1 : 0;
+            } else if (static_value->type == NC_JSON_STRING) {
+                if (parse_static_mode(static_value->string, &mode) != 0) {
+                    if (err) *err = nc_arena_printf(a,
+                        "serve.static must be allow, deny, nomen, or a boolean");
+                    return NULL;
+                }
+            } else {
+                if (err) *err = nc_arena_printf(a, "serve.static must be a boolean or a string");
+                return NULL;
+            }
+            cfg->serve_static = mode;
+        }
+
+        int ext_count = 0;
+        char **exts = read_extensions(cfg, nc_json_get(serve, "static_extensions"), &ext_count);
+        if (ext_count > 0) {
+            cfg->static_exts = exts;
+            cfg->static_ext_count = ext_count;
+        }
+
+        NcJson *list_value = nc_json_get(serve, "list");
+        if (list_value && list_value->type != NC_JSON_NULL) {
+            cfg->serve_list = nc_json_get_bool(list_value, cfg->serve_list) ? 1 : 0;
+        }
+
+        NcJson *denied_status = nc_json_get(serve, "denied_status");
+        if (denied_status && denied_status->type != NC_JSON_NULL) {
+            long status = nc_json_get_int(denied_status, 0);
+            if (status < 400 || status > 599) {
+                if (err) *err = nc_arena_printf(a, "serve.denied_status must be 400-599");
+                return NULL;
+            }
+            cfg->denied_status = (int)status;
+        }
+
+        const char *denied_body = nc_json_get_string(nc_json_get(serve, "denied_body"), NULL);
+        if (denied_body) cfg->denied_body = nc_arena_strdup(a, denied_body);
+
+        NcJson *redirect_status = nc_json_get(serve, "redirect_status");
+        if (redirect_status && redirect_status->type != NC_JSON_NULL) {
+            long status = nc_json_get_int(redirect_status, 0);
+            if (status != 301 && status != 302) {
+                if (err) *err = nc_arena_printf(a, "serve.redirect_status must be 301 or 302");
+                return NULL;
+            }
+            cfg->redirect_status = (int)status;
         }
     }
 

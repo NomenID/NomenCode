@@ -4,6 +4,7 @@
 #include "parser.h"
 #include "render.h"
 #include "platform.h"
+#include "state.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -80,6 +81,43 @@ static void send_response(nc_socket s, int status, const char *reason, const cha
 static void send_text(nc_socket s, int status, const char *reason, const char *text, int head_only)
 {
     send_response(s, status, reason, "text/plain; charset=utf-8", text, strlen(text), head_only, NULL);
+}
+
+static const char *status_reason(int status)
+{
+    switch (status) {
+    case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 410: return "Gone";
+    case 429: return "Too Many Requests";
+    case 451: return "Unavailable For Legal Reasons";
+    case 500: return "Internal Server Error";
+    default: return "Denied";
+    }
+}
+
+static int static_allowed(const NcConfig *cfg, const char *path)
+{
+    if (nc_endswith_ci(path, ".nomen")) return 1;
+    if (!cfg || !cfg->serve_static) return 0;
+    if (cfg->static_ext_count == 0) return 1;
+    const char *ext = nc_extension(path);
+    int i;
+    for (i = 0; i < cfg->static_ext_count; i++) {
+        if (nc_strieq(ext, cfg->static_exts[i])) return 1;
+    }
+    return 0;
+}
+
+static void send_denied(nc_socket s, const NcConfig *cfg, int head_only)
+{
+    int status = cfg && cfg->denied_status ? cfg->denied_status : 404;
+    const char *body = cfg && cfg->denied_body ? cfg->denied_body : "Not Found\n";
+    send_response(s, status, status_reason(status), "text/plain; charset=utf-8",
+                  body, strlen(body), head_only, NULL);
 }
 
 static const char *mime_for(const char *path)
@@ -188,6 +226,7 @@ static void html_escape(NcBuf *b, const char *s)
 
 typedef struct ListCtx {
     NcArena *a;
+    NcConfig *cfg;
     const char *dir;
     NcBuf items;
 } ListCtx;
@@ -199,6 +238,7 @@ static int list_cb(const char *name, void *ud)
     if (nc_strncmp_ci(name, "nomencode.config.json", strlen("nomencode.config.json")) == 0) return 0;
     char *full = nc_join_path(ctx->a, ctx->dir, name);
     int is_dir = nc_path_is_dir(full);
+    if (!is_dir && !static_allowed(ctx->cfg, full)) return 0;
     nc_buf_puts(&ctx->items, "<li><a href=\"");
     nc_url_path_encode(&ctx->items, name);
     if (is_dir) nc_buf_putc(&ctx->items, '/');
@@ -209,10 +249,12 @@ static int list_cb(const char *name, void *ud)
     return 0;
 }
 
-static void serve_directory(nc_socket s, NcArena *a, const char *dir, const char *url, int head_only)
+static void serve_directory(nc_socket s, NcArena *a, NcConfig *cfg, const char *dir,
+                            const char *url, int head_only)
 {
     ListCtx ctx;
     ctx.a = a;
+    ctx.cfg = cfg;
     ctx.dir = dir;
     nc_buf_init(&ctx.items);
     nc_plat_list_dir(dir, list_cb, &ctx);
@@ -311,7 +353,7 @@ static void error_page(nc_socket s, NcParser *p, const char *path, int head_only
     nc_buf_free(&b);
 }
 
-static char *with_favicon(const char *html)
+static char *with_head_tags(const char *html, const char *extra)
 {
     const char *head = strstr(html, "<head>");
     if (!head) return nc_xstrdup(html);
@@ -320,11 +362,13 @@ static char *with_favicon(const char *html)
     nc_buf_init(&out);
     nc_buf_putn(&out, html, (size_t)(head - html));
     nc_buf_puts(&out, FAVICON_LINK);
+    if (extra && extra[0]) nc_buf_puts(&out, extra);
     nc_buf_puts(&out, head);
     return nc_buf_take(&out);
 }
 
-static void serve_nomen(nc_socket s, NcConfig *cfg, const char *path, int head_only)
+static void serve_nomen(nc_socket s, NcConfig *cfg, const char *path,
+                        const char *page_url, int head_only)
 {
     NcArena arena;
     nc_arena_init(&arena);
@@ -336,24 +380,36 @@ static void serve_nomen(nc_socket s, NcConfig *cfg, const char *path, int head_o
         return;
     }
     char *html = nc_render_html(p, doc, 1);
-    if (doc->redirect && doc->redirect[0]) {
-        char extra[1024];
-        snprintf(extra, sizeof(extra), "Location: %s\r\n", doc->redirect);
-        send_response(s, 302, "Found", "text/plain; charset=utf-8", "", 0, head_only, extra);
-        free(html);
-        nc_arena_free(&arena);
-        return;
-    }
     if (p->diags.errors > 0) {
         error_page(s, p, path, head_only);
         free(html);
         nc_arena_free(&arena);
         return;
     }
-    char *page = with_favicon(html);
+    if (doc->redirect && doc->redirect[0]) {
+        int status = doc->redirect_status ? doc->redirect_status : cfg->redirect_status;
+        char extra[1024];
+        snprintf(extra, sizeof(extra), "Location: %s\r\n", doc->redirect);
+        send_response(s, status, status == 301 ? "Moved Permanently" : "Found",
+                      "text/plain; charset=utf-8", "", 0, head_only, extra);
+        free(html);
+        nc_arena_free(&arena);
+        return;
+    }
+    NcBuf meta;
+    nc_buf_init(&meta);
+    if (page_url && page_url[0]) {
+        nc_buf_puts(&meta, "<meta property=\"og:url\" content=\"");
+        nc_escape_html_attr(&meta, page_url);
+        nc_buf_puts(&meta, "\">\n<meta name=\"nomencode_url\" content=\"");
+        nc_escape_html_attr(&meta, page_url);
+        nc_buf_puts(&meta, "\">\n");
+    }
+    char *page = with_head_tags(html, meta.data);
     free(html);
     send_response(s, 200, "OK", "text/html; charset=utf-8", page, strlen(page), head_only, NULL);
     free(page);
+    nc_buf_free(&meta);
     nc_arena_free(&arena);
 }
 
@@ -362,6 +418,7 @@ static int try_index(NcArena *a, NcConfig *cfg, const char *dir, char **out)
     int i;
     for (i = 0; i < cfg->index_count; i++) {
         char *candidate = nc_join_path(a, dir, cfg->index_files[i]);
+        if (!static_allowed(cfg, candidate)) continue;
         if (nc_path_is_file(candidate)) {
             *out = candidate;
             return 1;
@@ -370,7 +427,23 @@ static int try_index(NcArena *a, NcConfig *cfg, const char *dir, char **out)
     return 0;
 }
 
-static void handle_request(nc_socket s, NcConfig *cfg, const char *root)
+static char *find_fallback(NcArena *a, NcConfig *cfg, const char *full, int *denied)
+{
+    static const char *suffixes[] = {".nomen", "/index.nomen", ".html", "/index.html"};
+    int i;
+    for (i = 0; i < (int)(sizeof(suffixes) / sizeof(suffixes[0])); i++) {
+        char *candidate = nc_arena_printf(a, "%s%s", full, suffixes[i]);
+        if (!nc_path_is_file(candidate)) continue;
+        if (!static_allowed(cfg, candidate)) {
+            *denied = 1;
+            continue;
+        }
+        return candidate;
+    }
+    return NULL;
+}
+
+static void handle_request(nc_socket s, NcConfig *cfg, const char *root, const char *base_url)
 {
     char req[16384];
     size_t used = 0;
@@ -423,45 +496,47 @@ static void handle_request(nc_socket s, NcConfig *cfg, const char *root)
     }
 
     char *file = NULL;
+    int denied = 0;
     if (nc_path_is_dir(full)) {
         if (!try_index(&arena, cfg, full, &file)) {
-            serve_directory(s, &arena, full, decoded, head_only);
+            if (cfg->serve_list && cfg->serve_static) {
+                serve_directory(s, &arena, cfg, full, decoded, head_only);
+            } else {
+                send_denied(s, cfg, head_only);
+            }
             nc_arena_free(&arena);
             return;
         }
     } else if (nc_path_is_file(full)) {
-        file = full;
+        if (static_allowed(cfg, full)) file = full;
+        else denied = 1;
     } else {
         const char *ext = nc_extension(full);
-        if (!ext[0]) {
-            char *try1 = nc_arena_printf(&arena, "%s.nomen", full);
-            if (nc_path_is_file(try1)) file = try1;
-            if (!file) {
-                char *try2 = nc_arena_printf(&arena, "%s/index.nomen", full);
-                if (nc_path_is_file(try2)) file = try2;
-            }
-            if (!file) {
-                char *try3 = nc_arena_printf(&arena, "%s.html", full);
-                if (nc_path_is_file(try3)) file = try3;
-            }
-            if (!file) {
-                char *try4 = nc_arena_printf(&arena, "%s/index.html", full);
-                if (nc_path_is_file(try4)) file = try4;
-            }
-        }
+        if (!ext[0]) file = find_fallback(&arena, cfg, full, &denied);
     }
 
     if (!file) {
-        send_text(s, 404, "Not Found", "Not Found\n", head_only);
+        if (denied) send_denied(s, cfg, head_only);
+        else send_text(s, 404, "Not Found", "Not Found\n", head_only);
         nc_arena_free(&arena);
         return;
     }
 
+    char *page_url = NULL;
+    if (base_url && base_url[0]) {
+        NcBuf pb;
+        nc_buf_init(&pb);
+        nc_buf_puts(&pb, base_url);
+        nc_url_path_encode(&pb, decoded);
+        page_url = nc_buf_take(&pb);
+    }
+
     if (nc_endswith_ci(file, ".nomen")) {
-        serve_nomen(s, cfg, file, head_only);
+        serve_nomen(s, cfg, file, page_url, head_only);
     } else {
         serve_file(s, file, head_only);
     }
+    free(page_url);
     nc_arena_free(&arena);
 }
 
@@ -483,8 +558,13 @@ static nc_socket bind_listener(const char *host, int port, int *actual)
         freeaddrinfo(res);
         return NC_INVALID;
     }
+#ifdef _WIN32
+    int exclusive = 1;
+    setsockopt(ls, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof(exclusive));
+#else
     int yes = 1;
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
+#endif
     if (bind(ls, res->ai_addr, (int)res->ai_addrlen) != 0 || listen(ls, 32) != 0) {
         nc_close_socket(ls);
         freeaddrinfo(res);
@@ -509,20 +589,6 @@ static const char *browse_host(const char *host)
         return "127.0.0.1";
     }
     return host;
-}
-
-static char *write_state(NcArena *a, const char *dir, int port)
-{
-    if (!dir || !dir[0] || nc_plat_make_dirs(dir) != 0) return NULL;
-    char *path = nc_arena_printf(a, "%s/server-%ld.json", dir, nc_plat_pid());
-    char body[128];
-    snprintf(body, sizeof(body), "{\"pid\":%ld,\"port\":%d}\n", nc_plat_pid(), port);
-    char *err = NULL;
-    if (nc_write_file(path, body, strlen(body), &err) != 0) {
-        free(err);
-        return NULL;
-    }
-    return path;
 }
 
 int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOptions *opts)
@@ -554,35 +620,79 @@ int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOpti
     }
 
     int actual = 0;
-    nc_socket ls = bind_listener(host, want, &actual);
     int fell_back = 0;
-    if (ls == NC_INVALID && want > 0 && opts && opts->fallback_if_busy) {
-        fell_back = 1;
-        ls = bind_listener(host, 0, &actual);
+    int restarted = 0;
+    nc_socket ls = NC_INVALID;
+    NcBusyPolicy busy = opts ? opts->busy : NC_BUSY_FAIL;
+    const char *state_dir = opts && opts->state_dir && opts->state_dir[0] ? opts->state_dir : NULL;
+    const char *scan_dir = state_dir;
+    if (!scan_dir && busy == NC_BUSY_RESTART) scan_dir = nc_state_dir(&arena);
+
+    if (busy == NC_BUSY_RESTART && scan_dir) {
+        NcServerInfo found;
+        if (nc_state_find_port(&arena, scan_dir, want, &found)) {
+            nc_plat_terminate(found.pid);
+            nc_state_remove(found.path);
+            restarted = 1;
+        }
     }
+
+    if (busy == NC_BUSY_ANOTHER) {
+        ls = bind_listener(host, want, &actual);
+        if (ls == NC_INVALID) {
+            fell_back = 1;
+            ls = bind_listener(host, 0, &actual);
+        }
+    } else {
+        ls = bind_listener(host, want, &actual);
+        if (ls == NC_INVALID && restarted) {
+            int attempt;
+            for (attempt = 0; attempt < 20 && ls == NC_INVALID; attempt++) {
+                nc_plat_sleep_ms(100);
+                ls = bind_listener(host, want, &actual);
+            }
+        }
+    }
+
     if (ls == NC_INVALID) {
-        fprintf(stderr, "nomencode: cannot bind %s:%d\n", host, want);
+        if (!opts || !opts->quiet) {
+            NcServerInfo found;
+            memset(&found, 0, sizeof(found));
+            int known = scan_dir && nc_state_find_port(&arena, scan_dir, want, &found);
+            if (known) {
+                fprintf(stderr, "nomencode: %s:%d is already serving %s (pid %ld)\n",
+                        host, want, found.root && found.root[0] ? found.root : ".", found.pid);
+            } else {
+                fprintf(stderr, "nomencode: cannot bind %s:%d\n", host, want);
+            }
+            if (busy == NC_BUSY_FAIL) {
+                fputs("  start another server:  --another\n", stderr);
+                if (known) fputs("  replace the server:    --restart\n", stderr);
+                fputs("  use another port:      --port <port>\n", stderr);
+            }
+        }
         nc_arena_free(&arena);
 #ifdef _WIN32
         WSACleanup();
 #endif
-        return 1;
+        return NC_SERVER_BUSY;
     }
 
+    const char *shown_host = browse_host(host);
     char page_url[4096];
     page_url[0] = '\0';
     if (opts && opts->page && opts->page[0]) {
-        snprintf(page_url, sizeof(page_url), "http://%s:%d%s", browse_host(host), actual, opts->page);
+        snprintf(page_url, sizeof(page_url), "http://%s:%d%s", shown_host, actual, opts->page);
     }
 
     if (!opts || !opts->quiet) {
-        printf("NomenCode server: http://%s:%d/  (root: %s)\n", host, actual, root);
+        printf("NomenCode server: http://%s:%d/  (root: %s)\n", shown_host, actual, root);
         if (page_url[0]) printf("Page: %s\n", page_url);
         fflush(stdout);
     }
 
     if (fell_back) {
-        char note[1200];
+        char note[4200];
         if (page_url[0]) {
             snprintf(note, sizeof(note),
                      "Port %d is already in use. NomenCode is serving on %s instead.",
@@ -596,12 +706,25 @@ int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOpti
     }
 
     if (opts && opts->launch_browser && page_url[0] && nc_plat_open_url(page_url) != 0) {
-        char note[1200];
+        char note[4200];
         snprintf(note, sizeof(note), "Could not open a browser. Open %s", page_url);
         nc_plat_notify(note);
     }
 
-    char *state = opts && opts->state_dir ? write_state(&arena, opts->state_dir, actual) : NULL;
+    char *state = NULL;
+    if (state_dir) {
+        NcServerInfo info;
+        memset(&info, 0, sizeof(info));
+        info.pid = nc_plat_pid();
+        info.port = actual;
+        info.started = (long)time(NULL);
+        info.host = host;
+        info.root = root;
+        info.page = opts && opts->page ? opts->page : "/";
+        state = nc_state_write(&arena, state_dir, &info);
+    }
+
+    char *base_url = nc_arena_printf(&arena, "http://%s:%d", shown_host, actual);
 
     while (!g_stop) {
         fd_set rfds;
@@ -625,12 +748,12 @@ int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOpti
         rtv.tv_usec = 0;
         setsockopt(cs, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
 #endif
-        handle_request(cs, cfg, root);
+        handle_request(cs, cfg, root, base_url);
         nc_close_socket(cs);
     }
 
     nc_close_socket(ls);
-    if (state) nc_plat_remove_file(state);
+    if (state) nc_state_remove(state);
     nc_arena_free(&arena);
 #ifdef _WIN32
     WSACleanup();

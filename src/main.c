@@ -6,7 +6,9 @@
 #include "convert.h"
 #include "server.h"
 #include "open.h"
+#include "state.h"
 #include "platform.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,14 +20,18 @@
 #include <fcntl.h>
 #endif
 
-#define NC_VERSION "3.0"
-
 typedef struct Options {
     const char *config;
     const char *out;
     const char *host;
     const char *links;
+    const char *static_ext;
+    const char *deny_body;
     int port;
+    int static_mode;
+    int list_mode;
+    int deny_status;
+    int redirect_status;
     int strict;
     int quiet;
     int full;
@@ -34,6 +40,9 @@ typedef struct Options {
     int allow_modules;
     int allow_html;
     int no_browser;
+    int gui;
+    int another;
+    int restart;
 } Options;
 
 static void usage(FILE *f)
@@ -51,7 +60,8 @@ static void usage(FILE *f)
         "  nomencode from-html <file>           Convert HTML to NomenCode\n"
         "  nomencode serve <dir>                Serve a directory over HTTP\n"
         "  nomencode open <file>                Serve and open a document in a browser\n"
-        "  nomencode stop                       Stop servers started by open\n"
+        "  nomencode stop [pid]                 Stop one server, or all of them\n"
+        "  nomencode status                     List running servers\n"
         "  nomencode config [path]              Show the effective configuration\n"
         "  nomencode init [dir]                 Write a starter nomencode.config.json\n"
         "  nomencode help [command]             Show help for a command\n"
@@ -66,6 +76,15 @@ static void usage(FILE *f)
         "  --host <host>     Bind address for serve (default 127.0.0.1)\n"
         "  --port <port>     Port for serve and open (default 32919)\n"
         "  --no-browser      Print the page URL without opening a browser\n"
+        "  --gui             Show the browser conflict dialog (used by file association)\n"
+        "  --another         Keep a running server and use a free port\n"
+        "  --restart         Stop the server on the port, then start this one\n"
+        "  --static <mode>   allow or deny non-.nomen files (default allow)\n"
+        "  --static-ext <l>  Comma-separated extensions to allow (for example .css,.png)\n"
+        "  --list <on|off>   Directory listings (default on)\n"
+        "  --deny-status <n> Status for denied files (default 404)\n"
+        "  --deny-body <s>   Body for denied files\n"
+        "  --redirect-status <n>  Default @redirect status, 301 or 302 (default 302)\n"
         "  --force           Overwrite files for init\n"
         "  --safe            Ignore config files and disable templates and modules\n"
         "  --allow-modules   Run modules configured in the config file\n"
@@ -134,26 +153,51 @@ static int command_usage(FILE *f, const char *cmd)
     }
     if (nc_strieq(cmd, "serve")) {
         fputs(
-            "Usage: nomencode serve <dir> [--host <host>] [--port <port>] [--config <path>]\n"
+            "Usage: nomencode serve <dir> [--host <host>] [--port <port>]\n"
+            "       [--another | --restart] [--static allow|deny] [--static-ext <.ext,...>]\n"
+            "       [--list on|off] [--deny-status <n>] [--deny-body <text>]\n"
             "\n"
             "Serve a directory over HTTP. .nomen files are rendered; other files are\n"
-            "served unchanged. The defaults come from the serve section of the config.\n\n", f);
+            "served unchanged unless the static policy denies them. The defaults come\n"
+            "from the serve section of the config.\n"
+            "\n"
+            "  --another         Keep a server already on the port and use a free port\n"
+            "  --restart         Stop the NomenCode server on the port, then start this one\n"
+            "  --static deny     Serve only .nomen documents\n"
+            "  --list off        Do not list directories without an index\n\n", f);
         return 1;
     }
     if (nc_strieq(cmd, "open")) {
         fputs(
             "Usage: nomencode open <file> [--host <host>] [--port <port>] [--no-browser]\n"
+            "       [--another | --restart] [--gui]\n"
             "\n"
             "Serve the file's directory and open the page in the default browser.\n"
-            "If the port is busy, a free port is used and reported. The default port\n"
-            "is 32919. Use --no-browser to print the page URL instead.\n\n", f);
+            "If a server for the same directory is already running, its address is\n"
+            "reused. If another directory is served on the port, the command reports\n"
+            "the options and exits with code 3; run it again with --another or\n"
+            "--restart. With --gui (used by the file association), the same choices\n"
+            "appear in a dialog instead.\n"
+            "\n"
+            "  --no-browser   Print the page URL instead of opening a browser\n"
+            "  --gui          Show the conflict dialog instead of printing options\n"
+            "  --another      Keep the running server and use a free port\n"
+            "  --restart      Stop the running server and serve this document\n\n", f);
         return 1;
     }
     if (nc_strieq(cmd, "stop")) {
         fputs(
-            "Usage: nomencode stop\n"
+            "Usage: nomencode stop [pid] [--port <port>]\n"
             "\n"
-            "Stop servers started by nomencode open.\n\n", f);
+            "Without arguments, stop every running NomenCode server. A pid or\n"
+            "--port limits the command to one server.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "status")) {
+        fputs(
+            "Usage: nomencode status\n"
+            "\n"
+            "List running servers with their pid, URL, and served directory.\n\n", f);
         return 1;
     }
     if (nc_strieq(cmd, "config")) {
@@ -181,6 +225,68 @@ static int command_usage(FILE *f, const char *cmd)
         return 1;
     }
     return 0;
+}
+
+static int parse_static_mode(const char *value, int *out)
+{
+    if (nc_strieq(value, "allow") || nc_strieq(value, "on") ||
+        nc_strieq(value, "true") || nc_strieq(value, "yes")) {
+        *out = 1;
+        return 0;
+    }
+    if (nc_strieq(value, "deny") || nc_strieq(value, "off") ||
+        nc_strieq(value, "false") || nc_strieq(value, "no") ||
+        nc_strieq(value, "nomen") || nc_strieq(value, "documents") ||
+        nc_strieq(value, "only-nomen")) {
+        *out = 0;
+        return 0;
+    }
+    return -1;
+}
+
+static void apply_static_exts(NcConfig *cfg, const char *text)
+{
+    int count = 0;
+    const char *p = text;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        size_t n = comma ? (size_t)(comma - p) : strlen(p);
+        while (n > 0 && (*p == ' ' || *p == '\t')) {
+            p++;
+            n--;
+        }
+        while (n > 0 && (p[n - 1] == ' ' || p[n - 1] == '\t')) n--;
+        if (n > 0) count++;
+        if (!comma) break;
+        p = comma + 1;
+    }
+
+    if (count == 0) {
+        cfg->static_exts = NULL;
+        cfg->static_ext_count = 0;
+        return;
+    }
+
+    char **out = (char **)nc_arena_alloc(cfg->arena, sizeof(char *) * (size_t)count);
+    int index = 0;
+    p = text;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        size_t n = comma ? (size_t)(comma - p) : strlen(p);
+        while (n > 0 && (*p == ' ' || *p == '\t')) {
+            p++;
+            n--;
+        }
+        while (n > 0 && (p[n - 1] == ' ' || p[n - 1] == '\t')) n--;
+        if (n > 0) {
+            char *item = nc_arena_strndup(cfg->arena, p, n);
+            out[index++] = item[0] == '.' ? item : nc_arena_printf(cfg->arena, ".%s", item);
+        }
+        if (!comma) break;
+        p = comma + 1;
+    }
+    cfg->static_exts = out;
+    cfg->static_ext_count = index;
 }
 
 static NcConfig *load_config_for(const Options *opts, const char *path, NcArena *a, int *ok)
@@ -213,6 +319,12 @@ static NcConfig *load_config_for(const Options *opts, const char *path, NcArena 
     }
     if (opts->allow_modules && !opts->safe) cfg->modules_enabled = 1;
     cfg->allow_html = opts->allow_html && !opts->safe;
+    if (opts->static_mode >= 0) cfg->serve_static = opts->static_mode;
+    if (opts->list_mode >= 0) cfg->serve_list = opts->list_mode;
+    if (opts->deny_status > 0) cfg->denied_status = opts->deny_status;
+    if (opts->deny_body) cfg->denied_body = nc_arena_strdup(cfg->arena, opts->deny_body);
+    if (opts->redirect_status > 0) cfg->redirect_status = opts->redirect_status;
+    if (opts->static_ext) apply_static_exts(cfg, opts->static_ext);
     if (opts->links) {
         if (nc_config_load_links(cfg, opts->links, &err) != 0) {
             fprintf(stderr, "nomencode: links: %s\n", err ? err : "invalid link map");
@@ -435,7 +547,8 @@ static int cmd_run(const char *path, const Options *opts)
     if (doc) {
         html = nc_render_html(p, doc, 1);
         if (doc->redirect && doc->redirect[0] && !opts->quiet) {
-            printf("%s: redirect -> %s\n", path, doc->redirect);
+            int status = doc->redirect_status ? doc->redirect_status : cfg->redirect_status;
+            printf("%s: redirect -> %s (%d)\n", path, doc->redirect, status);
         }
     }
     unsigned long elapsed = nc_now_ms() - started;
@@ -569,9 +682,16 @@ static int cmd_serve(const char *dir, const Options *opts)
         nc_arena_free(&arena);
         return 2;
     }
-    const char *host = opts->host ? opts->host : cfg->host;
-    int port = opts->port > 0 ? opts->port : cfg->port;
-    int rc = nc_server_run(cfg, dir, host, port);
+    NcServeOptions serve;
+    memset(&serve, 0, sizeof(serve));
+    serve.host = opts->host ? opts->host : cfg->host;
+    serve.port = opts->port > 0 ? opts->port : cfg->port;
+    serve.busy = opts->restart ? NC_BUSY_RESTART
+               : opts->another ? NC_BUSY_ANOTHER : NC_BUSY_FAIL;
+    serve.quiet = opts->quiet;
+    serve.page = "/";
+    serve.state_dir = nc_state_dir(&arena);
+    int rc = nc_server_run_options(cfg, dir, &serve);
     nc_arena_free(&arena);
     return rc;
 }
@@ -586,11 +706,37 @@ static int cmd_open(const char *path, const Options *opts)
         nc_arena_free(&arena);
         return 2;
     }
-    const char *host = opts->host ? opts->host : cfg->host;
-    int port = opts->port > 0 ? opts->port : cfg->port;
-    int rc = nc_open_run(cfg, path, host, port, !opts->no_browser);
+    NcOpenOptions open;
+    memset(&open, 0, sizeof(open));
+    open.host = opts->host ? opts->host : cfg->host;
+    open.port = opts->port > 0 ? opts->port : cfg->port;
+    open.browser = !opts->no_browser;
+    open.gui = opts->gui;
+    open.quiet = opts->quiet;
+    open.busy = opts->restart ? NC_BUSY_RESTART
+              : opts->another ? NC_BUSY_ANOTHER : NC_BUSY_FAIL;
+    int rc = nc_open_run(cfg, path, &open);
     nc_arena_free(&arena);
     return rc;
+}
+
+static int cmd_stop(const char *arg, const Options *opts)
+{
+    long pid = 0;
+    if (arg && arg[0]) {
+        char *end = NULL;
+        pid = strtol(arg, &end, 10);
+        if (!end || *end || pid <= 0) {
+            fprintf(stderr, "nomencode: stop needs a numeric pid\n");
+            return 2;
+        }
+    }
+    int port = opts->port > 0 ? opts->port : 0;
+    if (pid > 0 && port > 0) {
+        fputs("nomencode: stop takes a pid or --port, not both\n", stderr);
+        return 2;
+    }
+    return nc_open_stop(pid, port);
 }
 
 static int cmd_config(const char *path, const Options *opts)
@@ -643,6 +789,18 @@ static int cmd_config(const char *path, const Options *opts)
     }
     printf("\nmodules:       %d\n", cfg->module_count);
     printf("symbols:       %d\n", cfg->symbol_count);
+    printf("static:        %s\n", cfg->serve_static ? "allow" : "nomen only");
+    if (cfg->static_ext_count > 0) {
+        printf("static exts:   ");
+        for (i = 0; i < cfg->static_ext_count; i++) {
+            if (i) printf(", ");
+            printf("%s", cfg->static_exts[i]);
+        }
+        printf("\n");
+    }
+    printf("listing:       %s\n", cfg->serve_list ? "on" : "off");
+    printf("denied:        %d\n", cfg->denied_status);
+    printf("redirect:      %d\n", cfg->redirect_status);
     nc_arena_free(&arena);
     return 0;
 }
@@ -672,7 +830,9 @@ static int cmd_init(const char *dir, const Options *opts)
         "  \"serve\": {\n"
         "    \"host\": \"127.0.0.1\",\n"
         "    \"port\": 32919,\n"
-        "    \"index\": [\"index.nomen\", \"index.html\"]\n"
+        "    \"index\": [\"index.nomen\", \"index.html\"],\n"
+        "    \"static\": \"allow\",\n"
+        "    \"list\": true\n"
         "  }\n"
         "}\n";
     char *err = NULL;
@@ -727,6 +887,8 @@ static int nc_main(int argc, char **argv)
 
     Options opts;
     memset(&opts, 0, sizeof(opts));
+    opts.static_mode = -1;
+    opts.list_mode = -1;
     char **pos = (char **)nc_xmalloc(sizeof(char *) * (size_t)argc);
     int pos_count = 0;
     for (i = 2; i < argc; i++) {
@@ -757,6 +919,62 @@ static int nc_main(int argc, char **argv)
             if (i + 1 < argc) opts.links = argv[++i];
         } else if (nc_streq(arg, "--no-browser")) {
             opts.no_browser = 1;
+        } else if (nc_streq(arg, "--gui")) {
+            opts.gui = 1;
+        } else if (nc_streq(arg, "--another")) {
+            opts.another = 1;
+        } else if (nc_streq(arg, "--restart")) {
+            opts.restart = 1;
+        } else if (nc_streq(arg, "--no-static")) {
+            opts.static_mode = 0;
+        } else if (nc_streq(arg, "--static")) {
+            if (i + 1 < argc) {
+                if (parse_static_mode(argv[++i], &opts.static_mode) != 0) {
+                    fputs("nomencode: --static needs allow or deny\n", stderr);
+                    free(pos);
+                    return 2;
+                }
+            }
+        } else if (nc_streq(arg, "--static-ext")) {
+            if (i + 1 < argc) opts.static_ext = argv[++i];
+        } else if (nc_streq(arg, "--no-list")) {
+            opts.list_mode = 0;
+        } else if (nc_streq(arg, "--list")) {
+            if (i + 1 < argc) {
+                const char *value = argv[++i];
+                if (nc_strieq(value, "on") || nc_strieq(value, "true") || nc_strieq(value, "yes")) {
+                    opts.list_mode = 1;
+                } else if (nc_strieq(value, "off") || nc_strieq(value, "false") ||
+                           nc_strieq(value, "no")) {
+                    opts.list_mode = 0;
+                } else {
+                    fputs("nomencode: --list needs on or off\n", stderr);
+                    free(pos);
+                    return 2;
+                }
+            }
+        } else if (nc_streq(arg, "--deny-status")) {
+            if (i + 1 < argc) {
+                int value = atoi(argv[++i]);
+                if (value < 400 || value > 599) {
+                    fputs("nomencode: --deny-status needs a status from 400 to 599\n", stderr);
+                    free(pos);
+                    return 2;
+                }
+                opts.deny_status = value;
+            }
+        } else if (nc_streq(arg, "--deny-body")) {
+            if (i + 1 < argc) opts.deny_body = argv[++i];
+        } else if (nc_streq(arg, "--redirect-status")) {
+            if (i + 1 < argc) {
+                int value = atoi(argv[++i]);
+                if (value != 301 && value != 302) {
+                    fputs("nomencode: --redirect-status needs 301 or 302\n", stderr);
+                    free(pos);
+                    return 2;
+                }
+                opts.redirect_status = value;
+            }
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "nomencode: unknown option %s\n", arg);
             free(pos);
@@ -764,6 +982,12 @@ static int nc_main(int argc, char **argv)
         } else {
             pos[pos_count++] = argv[i];
         }
+    }
+
+    if (opts.another && opts.restart) {
+        fputs("nomencode: --another and --restart cannot be used together\n", stderr);
+        free(pos);
+        return 2;
     }
 
     int rc = 2;
@@ -798,8 +1022,11 @@ static int nc_main(int argc, char **argv)
         if (pos_count != 1) fputs("nomencode: open needs one file\n", stderr);
         else rc = cmd_open(pos[0], &opts);
     } else if (nc_strieq(cmd, "stop")) {
-        if (pos_count != 0) fputs("nomencode: stop takes no arguments\n", stderr);
-        else rc = nc_open_stop();
+        if (pos_count > 1) fputs("nomencode: stop takes one optional pid\n", stderr);
+        else rc = cmd_stop(pos_count == 1 ? pos[0] : NULL, &opts);
+    } else if (nc_strieq(cmd, "status")) {
+        if (pos_count != 0) fputs("nomencode: status takes no arguments\n", stderr);
+        else rc = nc_open_status();
     } else if (nc_strieq(cmd, "config")) {
         if (pos_count > 1) fputs("nomencode: config takes one optional path\n", stderr);
         else rc = cmd_config(pos_count == 1 ? pos[0] : ".", &opts);

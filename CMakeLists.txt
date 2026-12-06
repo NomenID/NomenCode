@@ -20,6 +20,7 @@ add_executable(nomencode
     src/render_html.c
     src/render_md.c
     src/server.c
+    src/state.c
     src/template.c
     src/util.c
 )
@@ -39,7 +40,7 @@ if(WIN32)
     enable_language(RC)
     target_sources(nomencode PRIVATE src/nomencode.rc)
     target_include_directories(nomencode PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand")
-    target_link_libraries(nomencode PRIVATE ws2_32 user32 shell32)
+    target_link_libraries(nomencode PRIVATE ws2_32 user32 shell32 gdi32)
 
     add_executable(nomencode-open WIN32 src/win/open_main.c src/nomencode.rc)
     if(MSVC)

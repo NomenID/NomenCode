@@ -349,6 +349,9 @@ char *nc_render_ast(NcParser *p, NcDoc *doc)
     ast_nullable(&b, doc->description);
     nc_buf_puts(&b, ",\n  \"redirect\":");
     ast_nullable(&b, doc->redirect);
+    nc_buf_puts(&b, ",\n  \"redirect_status\":");
+    if (doc->redirect_status) nc_buf_printf(&b, "%d", doc->redirect_status);
+    else nc_buf_puts(&b, "null");
     nc_buf_puts(&b, ",\n  \"blocks\":");
     ast_blocks(&b, doc->blocks, 1);
     nc_buf_puts(&b, "\n}\n");

@@ -43,7 +43,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     wchar_t command[65536];
     int n = swprintf(command, sizeof(command) / sizeof(command[0]),
-                     L"\"%ls\\nomencode.exe\" open \"%ls\"", exe, argv[1]);
+                     L"\"%ls\\nomencode.exe\" open \"%ls\" --gui", exe, argv[1]);
     LocalFree(argv);
     if (n < 0 || n >= (int)(sizeof(command) / sizeof(command[0]))) {
         fail(L"The path to the document is too long.");

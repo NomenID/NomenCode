@@ -19,7 +19,9 @@ src/
   from_md.c     Markdown -> NomenCode
   from_html.c   HTML -> NomenCode
   server.c      HTTP server and page rendering
+  state.c       running-server records for open, stop, and status
   open.c        opens a document in a browser and stops those servers
+  version.h     tool, language, and edition strings
   json.c        JSON parser and writer
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock

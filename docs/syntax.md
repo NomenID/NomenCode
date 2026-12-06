@@ -137,11 +137,15 @@ Directives occupy their own line:
 @title Page title
 @description A short description
 @redirect|target=/about.nomen
+@redirect|target=/new.nomen|code=301
+@redirect|target=/temporary.nomen|302
 ```
 
 `@title` and `@description` set page metadata. `@redirect` must appear before any
-content. The server answers a redirect with `302`; `render --full` emits a meta
-refresh.
+content. It answers with `302` by default. `code=301`, `code=302`, `status=`,
+`permanent`, and `temporary` select the status; a positional `301` or `302`
+after the target also works. `serve.redirect_status` changes the default.
+`render --full` always emits a meta refresh.
 
 ## Heading levels
 

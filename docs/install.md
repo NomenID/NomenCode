@@ -46,8 +46,11 @@ Run the setup executable and follow the wizard. Open a new terminal after
 installation so the updated `PATH` is visible.
 
 Double-clicking a `.nomen` file starts the server, opens the page in the default
-browser, and keeps the console hidden. The server uses port 32919 and picks a
-free port when it is taken. `nomencode stop` stops servers started this way.
+browser, and keeps the console hidden. The server uses port 32919. If a server
+for the same directory is already running, its address is reused; if another
+directory is served on the port, a dialog offers another port, replacing the
+running server, or canceling. `nomencode status` lists the servers and
+`nomencode stop` stops them.
 
 To use the portable build, run `nomencode.exe` from the directory where it was
 saved, or add that directory to `PATH` yourself.

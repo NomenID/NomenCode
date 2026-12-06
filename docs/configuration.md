@@ -51,6 +51,12 @@ selected config file. This applies to global configs too: a config at
 | `serve.host` | `127.0.0.1` |
 | `serve.port` | `32919` |
 | `serve.index` | `["index.nomen", "index.html"]` |
+| `serve.static` | `true` |
+| `serve.static_extensions` | `[]` |
+| `serve.list` | `true` |
+| `serve.denied_status` | `404` |
+| `serve.denied_body` | `"Not Found\n"` |
+| `serve.redirect_status` | `302` |
 
 ## Complete example
 
@@ -72,12 +78,19 @@ selected config file. This applies to global configs too: a config at
   "serve": {
     "host": "127.0.0.1",
     "port": 32919,
-    "index": ["index.nomen", "index.html"]
+    "index": ["index.nomen", "index.html"],
+    "static": true,
+    "static_extensions": [],
+    "list": true,
+    "denied_status": 404,
+    "denied_body": "Not Found\n",
+    "redirect_status": 302
   }
 }
 ```
 
-`--host` and `--port` override the `serve` section.
+`--host`, `--port`, `--static`, `--static-ext`, `--list`, `--deny-status`,
+`--deny-body`, and `--redirect-status` override the `serve` section.
 
 ## Fields
 
@@ -117,6 +130,12 @@ wins. Replacements are plain text.
 | `host` | string | Bind address |
 | `port` | number | Port |
 | `index` | array | Index files tried for directory requests |
+| `static` | boolean or string | `true` / `"allow"`, or `false` / `"deny"` / `"nomen"` |
+| `static_extensions` | array | Extensions served when `static` is on; empty means all |
+| `list` | boolean | Show directory listings when there is no index |
+| `denied_status` | number | Status for denied static requests, 400–599 |
+| `denied_body` | string | Body for denied static requests |
+| `redirect_status` | number | Default `@redirect` status, 301 or 302 |
 
 ## Invalid configurations
 

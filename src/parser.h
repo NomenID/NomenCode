@@ -133,6 +133,7 @@ typedef struct NcDoc {
     char *title;
     char *description;
     char *redirect;
+    int redirect_status;
 } NcDoc;
 
 typedef struct NcParser {

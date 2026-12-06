@@ -51,7 +51,7 @@ implementation.
 - [Modules](modules.md): external commands, triggers, JSON protocol, symbols
 - [Configuration](configuration.md): file discovery, global and system paths
 - [Conversions](conversions.md): Markdown and HTML conversion
-- [Server](server.md): routing, indexes, error pages
+- [Server](server.md): routing, indexes, static policy, redirects, running servers
 - [Development](development.md): source layout, tests, library use, license
 
 ## Example

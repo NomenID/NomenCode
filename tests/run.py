@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
 
 import json
+import http.client
 import os
 import shutil
 import socket
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -319,6 +321,31 @@ def fetch(url):
         return exc.code, exc.read().decode("utf-8", "replace")
 
 
+def fetch_no_redirect(url):
+    parsed = urllib.parse.urlsplit(url)
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
+    conn.request("GET", path)
+    resp = conn.getresponse()
+    body = resp.read().decode("utf-8", "replace")
+    status = resp.status
+    headers = dict(resp.getheaders())
+    conn.close()
+    return status, body, headers
+
+
+def wait_ready(url):
+    for _ in range(100):
+        try:
+            fetch(url)
+            return True
+        except Exception:
+            time.sleep(0.05)
+    return False
+
+
 def test_module_colon_syntax():
     require("python")
     with tempfile.TemporaryDirectory() as tmp:
@@ -394,6 +421,36 @@ def test_redirect_and_output_file():
         assert "url=/about.nomen" in html
 
 
+def test_redirect_codes():
+    proc = run(["run", "-", "--safe", "--redirect-status", "301"],
+               stdin="@redirect|target=/about\n", check=True)
+    assert "redirect -> /about (301)" in proc.stdout, proc.stdout
+    proc = run(["run", "-", "--safe", "--redirect-status", "301"],
+               stdin="@redirect|target=/about|code=302\n", check=True)
+    assert "redirect -> /about (302)" in proc.stdout, proc.stdout
+    proc = run(["run", "-", "--safe"], stdin="@redirect|target=/about|permanent\n", check=True)
+    assert "redirect -> /about (301)" in proc.stdout, proc.stdout
+    proc = run(["run", "-", "--safe"], stdin="@redirect|target=/about|301\n", check=True)
+    assert "redirect -> /about (301)" in proc.stdout, proc.stdout
+
+
+def test_render_meta():
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "meta.nomen"
+        page.write_text("@title|Meta page\n@description|A description\n\n:: Body\n",
+                        encoding="utf-8")
+        proc = run(["render", str(page), "--full"], check=True)
+        out = proc.stdout
+        assert '<meta name="generator" content="NomenCode' in out
+        assert '<meta name="nomencode_version"' in out
+        assert '<meta name="nomencode_edition" content="C">' in out
+        assert '<meta name="nomencode_language"' in out
+        assert '<meta name="description" content="A description">' in out
+        assert '<meta property="og:title" content="Meta page">' in out
+        assert '<meta property="og:description" content="A description">' in out
+        assert '<meta name="nomencode_document" content="meta.nomen">' in out
+
+
 def user_config_path(home):
     if os.name == "nt":
         return home / ".nomen" / "nomencode" / "config.json"
@@ -454,44 +511,118 @@ def test_user_global_config():
 
 def test_server():
     require("node", "python")
-    port = free_port()
-    proc = subprocess.Popen(
-        [str(BIN), "serve", "examples/site", "--port", str(port)],
-        cwd=str(ROOT),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        base = f"http://127.0.0.1:{port}"
-        ready = False
-        for _ in range(100):
-            try:
-                status, _ = fetch(base + "/")
-                ready = True
-                break
-            except Exception:
-                time.sleep(0.05)
-        assert ready, "server did not start"
-        status, body = fetch(base + "/")
-        assert status == 200 and "<h2 id=\"welcome\">Welcome</h2>" in body
-        assert "data:image/svg+xml;base64" in body
-        status, body = fetch(base + "/about.nomen")
-        assert status == 200 and "<h2 id=\"about-this-example\">About this example</h2>" in body
-        status, body = fetch(base + "/style.css")
-        assert status == 200 and "background" in body
-        status, _ = fetch(base + "/nomencode.config.json")
-        assert status == 404
-        status, _ = fetch(base + "/missing")
-        assert status == 404
-        status, body = fetch(base + "/templates/")
-        assert status == 200 and "Card.nomen" in body
-    finally:
-        proc.terminate()
+    with tempfile.TemporaryDirectory() as tmp:
+        port = free_port()
+        env = os.environ.copy()
+        env["NOMENCODE_STATE_DIR"] = str(Path(tmp) / "state")
+        proc = subprocess.Popen(
+            [str(BIN), "serve", "examples/site", "--port", str(port)],
+            cwd=str(ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
         try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+            base = f"http://127.0.0.1:{port}"
+            assert wait_ready(base + "/"), "server did not start"
+            status, body = fetch(base + "/")
+            assert status == 200 and "<h2 id=\"welcome\">Welcome</h2>" in body
+            assert "data:image/svg+xml;base64" in body
+            assert f'<meta property="og:url" content="{base}/">' in body
+            status, body = fetch(base + "/about.nomen")
+            assert status == 200 and "<h2 id=\"about-this-example\">About this example</h2>" in body
+            status, body = fetch(base + "/style.css")
+            assert status == 200 and "background" in body
+            status, _ = fetch(base + "/nomencode.config.json")
+            assert status == 404
+            status, _ = fetch(base + "/missing")
+            assert status == 404
+            status, body = fetch(base + "/templates/")
+            assert status == 200 and "Card.nomen" in body
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def test_static_policy():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        site = root / "site"
+        site.mkdir()
+        (site / "nomencode.config.json").write_text(json.dumps({
+            "site": {"title": "Static test"},
+            "serve": {
+                "static": "deny",
+                "denied_status": 403,
+                "denied_body": "Nope\n",
+                "redirect_status": 301,
+            },
+        }), encoding="utf-8")
+        (site / "index.nomen").write_text(":: Home\n", encoding="utf-8")
+        (site / "style.css").write_text("body{}\n", encoding="utf-8")
+        (site / "r.nomen").write_text("@redirect|target=/index.nomen\n", encoding="utf-8")
+        (site / "r302.nomen").write_text("@redirect|target=/index.nomen|code=302\n",
+                                        encoding="utf-8")
+        port = free_port()
+        env = os.environ.copy()
+        env["NOMENCODE_STATE_DIR"] = str(root / "state")
+        proc = subprocess.Popen([str(BIN), "serve", str(site), "--port", str(port)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, env=env)
+        try:
+            base = f"http://127.0.0.1:{port}"
+            assert wait_ready(base + "/"), "server did not start"
+            status, body = fetch(base + "/")
+            assert status == 200 and "Home" in body
+            status, body = fetch(base + "/style.css")
+            assert status == 403 and body == "Nope\n"
+            status, _ = fetch(base + "/missing")
+            assert status == 404
+            status, _, headers = fetch_no_redirect(base + "/r.nomen")
+            assert status == 301 and headers.get("Location") == "/index.nomen"
+            status, _, headers = fetch_no_redirect(base + "/r302.nomen")
+            assert status == 302 and headers.get("Location") == "/index.nomen"
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def test_static_cli_override():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        site = root / "site"
+        site.mkdir()
+        (site / "index.nomen").write_text(":: Home\n", encoding="utf-8")
+        (site / "style.css").write_text("body{}\n", encoding="utf-8")
+        (site / "image.png").write_text("png\n", encoding="utf-8")
+        port = free_port()
+        env = os.environ.copy()
+        env["NOMENCODE_STATE_DIR"] = str(root / "state")
+        proc = subprocess.Popen(
+            [str(BIN), "serve", str(site), "--port", str(port), "--static-ext", ".css"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        try:
+            base = f"http://127.0.0.1:{port}"
+            assert wait_ready(base + "/"), "server did not start"
+            status, body = fetch(base + "/style.css")
+            assert status == 200 and "body" in body
+            status, _ = fetch(base + "/image.png")
+            assert status == 404
+            status, _ = fetch(base + "/index.nomen")
+            assert status == 200
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
 
 
 def wait_for_state(state_dir):
@@ -506,11 +637,14 @@ def wait_for_state(state_dir):
     return None, None
 
 
-def start_open(page, state_dir, port):
+def start_open(page, state_dir, port, extra=None):
     env = os.environ.copy()
     env["NOMENCODE_STATE_DIR"] = str(state_dir)
+    args = [str(BIN), "open", str(page), "--port", str(port), "--no-browser"]
+    if extra:
+        args.extend(extra)
     return subprocess.Popen(
-        [str(BIN), "open", str(page), "--port", str(port), "--no-browser"],
+        args,
         cwd=str(page.parent),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -564,7 +698,17 @@ def test_open_busy_port():
             busy.bind(("127.0.0.1", 0))
             busy.listen(1)
             port = busy.getsockname()[1]
-            proc = start_open(page, state, port)
+
+            plain = subprocess.run(
+                [str(BIN), "open", str(page), "--port", str(port), "--no-browser"],
+                cwd=str(site), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, env=dict(os.environ, NOMENCODE_STATE_DIR=str(state)),
+            )
+            assert plain.returncode == 3, plain.stderr
+            assert "--another" in plain.stderr
+            assert "--port" in plain.stderr
+
+            proc = start_open(page, state, port, extra=["--another"])
             try:
                 state_file, info = wait_for_state(state)
                 assert state_file, "state file was not written"
@@ -574,6 +718,119 @@ def test_open_busy_port():
                 assert status == 200 and "<h2 id=\"fallback-page\">Fallback page</h2>" in body
             finally:
                 stop_open(proc)
+
+
+def test_open_reuse_and_conflict():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        first = root / "first"
+        second = root / "second"
+        first.mkdir()
+        second.mkdir()
+        (first / "page.nomen").write_text(":: First\n", encoding="utf-8")
+        (first / "other.nomen").write_text(":: Other\n", encoding="utf-8")
+        (second / "page.nomen").write_text(":: Second\n", encoding="utf-8")
+        state = root / "state"
+        env = dict(os.environ, NOMENCODE_STATE_DIR=str(state))
+        port = free_port()
+        proc = start_open(first / "page.nomen", state, port)
+        try:
+            _, info = wait_for_state(state)
+            assert info, "state file was not written"
+
+            reused = subprocess.run(
+                [str(BIN), "open", str(first / "other.nomen"), "--port", str(port),
+                 "--no-browser"],
+                cwd=str(first), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, env=env, timeout=10,
+            )
+            assert reused.returncode == 0, reused.stderr
+            assert "Using the server already running" in reused.stdout
+            assert len(list(state.glob("server-*.json"))) == 1
+
+            conflict = subprocess.run(
+                [str(BIN), "open", str(second / "page.nomen"), "--port", str(port),
+                 "--no-browser"],
+                cwd=str(second), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, env=env, timeout=10,
+            )
+            assert conflict.returncode == 3, conflict.stderr
+            assert "--another" in conflict.stderr and "--restart" in conflict.stderr
+
+            other = start_open(second / "page.nomen", state, port, extra=["--another"])
+            try:
+                for _ in range(100):
+                    if len(list(state.glob("server-*.json"))) >= 2:
+                        break
+                    time.sleep(0.05)
+                ports = [json.loads(p.read_text())["port"]
+                         for p in state.glob("server-*.json")]
+                assert len(ports) == 2 and len(set(ports)) == 2, ports
+            finally:
+                stop_open(other)
+        finally:
+            stop_open(proc)
+
+
+def test_open_restart():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        first = root / "first"
+        second = root / "second"
+        first.mkdir()
+        second.mkdir()
+        (first / "page.nomen").write_text(":: First\n", encoding="utf-8")
+        (second / "page.nomen").write_text(":: Second\n", encoding="utf-8")
+        state = root / "state"
+        env = dict(os.environ, NOMENCODE_STATE_DIR=str(state))
+        port = free_port()
+        proc = start_open(first / "page.nomen", state, port)
+        replaced = None
+        try:
+            _, info = wait_for_state(state)
+            assert info, "state file was not written"
+            old_pid = info["pid"]
+
+            replaced = start_open(second / "page.nomen", state, port, extra=["--restart"])
+            new_info = None
+            for _ in range(120):
+                files = list(state.glob("server-*.json"))
+                if files:
+                    candidate = json.loads(files[0].read_text())
+                    if candidate["pid"] != old_pid:
+                        new_info = candidate
+                        break
+                time.sleep(0.05)
+            assert new_info, "the server was not replaced"
+            assert new_info["port"] == port
+            proc.wait(timeout=5)
+            status, body = fetch(f"http://127.0.0.1:{port}/page.nomen")
+            assert status == 200 and "<h2 id=\"second\">Second</h2>" in body
+        finally:
+            if replaced and replaced.poll() is None:
+                stop_open(replaced)
+            if proc.poll() is None:
+                stop_open(proc)
+
+
+def test_status():
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "site"
+        site.mkdir()
+        (site / "page.nomen").write_text(":: Status\n", encoding="utf-8")
+        state = Path(tmp) / "state"
+        env = dict(os.environ, NOMENCODE_STATE_DIR=str(state))
+        port = free_port()
+        proc = start_open(site / "page.nomen", state, port)
+        try:
+            _, info = wait_for_state(state)
+            assert info, "state file was not written"
+            status = run(["status"], env=env, check=True)
+            assert f"pid {info['pid']}" in status.stdout
+            assert f":{info['port']}/" in status.stdout
+            assert str(site).replace("\\", "/") in status.stdout.replace("\\", "/")
+        finally:
+            stop_open(proc)
 
 
 def test_open_stop():
@@ -643,12 +900,19 @@ def main():
         ("offnomen", test_offnomen),
         ("module colon syntax", test_module_colon_syntax),
         ("redirect and output file", test_redirect_and_output_file),
+        ("redirect codes", test_redirect_codes),
+        ("render meta", test_render_meta),
         ("user global config", test_user_global_config),
         ("http server", test_server),
+        ("static policy", test_static_policy),
+        ("static cli override", test_static_cli_override),
         ("open help", test_open_help),
         ("open page", test_open_page),
         ("open busy port", test_open_busy_port),
+        ("open reuse and conflict", test_open_reuse_and_conflict),
+        ("open restart", test_open_restart),
         ("open stop", test_open_stop),
+        ("status", test_status),
         ("init config", test_init),
     ]
     for name, fn in tests:

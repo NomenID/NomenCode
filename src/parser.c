@@ -1086,6 +1086,19 @@ static int starts_block(NcParser *p, const char *line)
     return 0;
 }
 
+static int redirect_code_value(const char *value, int *code)
+{
+    if (nc_strieq(value, "301") || nc_strieq(value, "permanent")) {
+        *code = 301;
+        return 1;
+    }
+    if (nc_strieq(value, "302") || nc_strieq(value, "temporary")) {
+        *code = 302;
+        return 1;
+    }
+    return 0;
+}
+
 static void parse_directive(NcParser *p, NcDoc *doc, const char *name, size_t name_len,
                             const char *rest, int line, NcBlock **head, NcBlock **tail)
 {
@@ -1101,10 +1114,12 @@ static void parse_directive(NcParser *p, NcDoc *doc, const char *name, size_t na
     }
 
     char *target = NULL;
+    int has_target_key = 0;
     NcArg *a;
     for (a = args.head; a; a = a->next) {
         if (a->key && nc_strieq(a->key, "target")) {
             target = a->value;
+            has_target_key = 1;
             break;
         }
     }
@@ -1118,12 +1133,37 @@ static void parse_directive(NcParser *p, NcDoc *doc, const char *name, size_t na
     }
 
     if (nc_strieq(dname, "redirect")) {
+        int status = 0;
+        int positional = 0;
+        for (a = args.head; a; a = a->next) {
+            if (!a->key) {
+                int code;
+                positional++;
+                if (!has_target_key && positional == 1) continue;
+                if (redirect_code_value(a->value, &code)) status = code;
+                else nc_diag_warning(p, line, 1, "unknown @redirect option '%s'", a->value);
+                continue;
+            }
+            if (nc_strieq(a->key, "target")) continue;
+            if (nc_strieq(a->key, "code") || nc_strieq(a->key, "status")) {
+                int code;
+                if (redirect_code_value(a->value, &code)) status = code;
+                else nc_diag_error(p, line, 1, "@redirect status must be 301 or 302");
+            } else if (nc_strieq(a->key, "permanent")) {
+                status = 301;
+            } else if (nc_strieq(a->key, "temporary")) {
+                status = 302;
+            } else {
+                nc_diag_warning(p, line, 1, "unknown @redirect option '%s'", a->key);
+            }
+        }
         if (!target || !target[0]) {
             nc_diag_error(p, line, 1, "@redirect needs a target");
         } else if (doc->blocks) {
             nc_diag_error(p, line, 1, "@redirect must come before any content");
         } else {
             doc->redirect = target;
+            doc->redirect_status = status;
         }
         return;
     }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
 
 #include "render.h"
+#include "version.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -527,6 +528,18 @@ static const char *nc_default_css(void)
         "@media(max-width:800px){.nomencode{border:0;padding:24px 16px}}";
 }
 
+static void html_meta(NcBuf *out, const char *attr, const char *key, const char *value)
+{
+    if (!value || !value[0]) return;
+    nc_buf_puts(out, "<meta ");
+    nc_buf_puts(out, attr);
+    nc_buf_puts(out, "=\"");
+    nc_escape_html_attr(out, key);
+    nc_buf_puts(out, "\" content=\"");
+    nc_escape_html_attr(out, value);
+    nc_buf_puts(out, "\">\n");
+}
+
 char *nc_render_html(NcParser *p, NcDoc *doc, int standalone)
 {
     p->current_title = doc->title ? doc->title : p->cfg->site_title;
@@ -545,19 +558,31 @@ char *nc_render_html(NcParser *p, NcDoc *doc, int standalone)
 
     if (!standalone) return nc_buf_take(&body);
 
+    const char *title = p->current_title ? p->current_title : "NomenCode";
     NcBuf out;
     nc_buf_init(&out);
     nc_buf_puts(&out, "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     nc_buf_puts(&out, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-    nc_buf_puts(&out, "<meta name=\"generator\" content=\"NomenCode\">\n");
+    html_meta(&out, "name", "generator", "NomenCode " NC_VERSION);
+    html_meta(&out, "name", "nomencode_version", NC_VERSION);
+    html_meta(&out, "name", "nomencode_edition", NC_EDITION);
+    html_meta(&out, "name", "nomencode_language", NC_LANGUAGE_VERSION);
+    nc_buf_puts(&out, "<meta name=\"color-scheme\" content=\"light\">\n");
+    html_meta(&out, "name", "description", doc->description);
+    html_meta(&out, "property", "og:site_name", p->cfg->site_title);
+    html_meta(&out, "property", "og:title", title);
+    html_meta(&out, "property", "og:description", doc->description);
+    nc_buf_puts(&out, "<meta property=\"og:type\" content=\"article\">\n");
+    if (p->path && p->path[0] && !nc_streq(p->path, "-")) {
+        html_meta(&out, "name", "nomencode_document", nc_basename(p->path));
+    }
     if (doc->redirect && doc->redirect[0]) {
         nc_buf_puts(&out, "<meta http-equiv=\"refresh\" content=\"0; url=");
         nc_escape_html_attr(&out, doc->redirect);
         nc_buf_puts(&out, "\">\n");
     }
     nc_buf_puts(&out, "<title>");
-    nc_escape_html_text(&out, p->current_title ? p->current_title : "NomenCode",
-                        strlen(p->current_title ? p->current_title : "NomenCode"));
+    nc_escape_html_text(&out, title, strlen(title));
     nc_buf_puts(&out, "</title>\n<style>");
     nc_buf_puts(&out, nc_default_css());
     nc_buf_puts(&out, "</style>\n</head>\n<body>\n<main class=\"nomencode\">\n");

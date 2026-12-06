@@ -5,10 +5,18 @@
 
 #include "config.h"
 
+#define NC_SERVER_BUSY 3
+
+typedef enum NcBusyPolicy {
+    NC_BUSY_FAIL = 0,
+    NC_BUSY_ANOTHER,
+    NC_BUSY_RESTART
+} NcBusyPolicy;
+
 typedef struct NcServeOptions {
     const char *host;
     int port;
-    int fallback_if_busy;
+    NcBusyPolicy busy;
     int quiet;
     const char *page;
     int launch_browser;

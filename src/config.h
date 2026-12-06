@@ -60,6 +60,13 @@ typedef struct NcConfig {
     int index_count;
     char *host;
     int port;
+    int serve_static;
+    int serve_list;
+    char **static_exts;
+    int static_ext_count;
+    int denied_status;
+    char *denied_body;
+    int redirect_status;
 } NcConfig;
 
 char *nc_config_find(NcArena *a, const char *start_path);

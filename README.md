@@ -91,7 +91,8 @@ nomencode from-md <file>             Convert Markdown to NomenCode
 nomencode from-html <file>           Convert HTML to NomenCode
 nomencode serve <dir>                Serve a directory over HTTP
 nomencode open <file>                Serve and open a document in a browser
-nomencode stop                       Stop servers started by open
+nomencode stop [pid]                 Stop one server, or all of them
+nomencode status                     List running servers
 nomencode config [path]              Show the effective configuration
 nomencode init [dir]                 Write a starter nomencode.config.json
 nomencode help [command]             Show help for a command
@@ -110,6 +111,15 @@ Options:
 | `--host <host>` | Bind address for `serve` and `open` |
 | `--port <port>` | Port for `serve` and `open` (default 32919) |
 | `--no-browser` | Print the page URL without opening a browser (`open`) |
+| `--gui` | Show the conflict dialog instead of printing options (`open`) |
+| `--another` | Keep a running server and use a free port |
+| `--restart` | Stop the server on the port, then start this one |
+| `--static <mode>` | `allow` or `deny` non-`.nomen` files |
+| `--static-ext <list>` | Comma-separated extensions to allow, such as `.css,.png` |
+| `--list <on\|off>` | Directory listings (default `on`) |
+| `--deny-status <n>` | Status for denied files (default `404`) |
+| `--deny-body <text>` | Body for denied files |
+| `--redirect-status <n>` | Default `@redirect` status, `301` or `302` (default `302`) |
 | `--force` | Overwrite files for `init` |
 | `--safe` | Ignore config files; disable templates and modules |
 | `--allow-modules` | Run modules configured in the config file |
@@ -228,10 +238,15 @@ Directives occupy their own line:
 @title Page title
 @description A short description
 @redirect|target=/about.nomen
+@redirect|target=/new.nomen|code=301
+@redirect|target=/temporary.nomen|302
 ```
 
-`@redirect` must appear before any content. The server answers it with a `302`;
-`render --full` emits a meta refresh.
+`@redirect` must appear before any content. It answers with `302` by default.
+`code=301`, `code=302`, `status=`, `permanent`, and `temporary` select the
+status; a positional `301` or `302` after the target also works. The
+`serve.redirect_status` setting changes the default for documents without an
+explicit code. `render --full` always emits a meta refresh.
 
 ## Templates
 
@@ -431,6 +446,12 @@ selected config file. Without any config file, the defaults are:
 | `serve.host` | `127.0.0.1` |
 | `serve.port` | `32919` |
 | `serve.index` | `["index.nomen", "index.html"]` |
+| `serve.static` | `true` |
+| `serve.static_extensions` | `[]` (all files) |
+| `serve.list` | `true` |
+| `serve.denied_status` | `404` |
+| `serve.denied_body` | `"Not Found\n"` |
+| `serve.redirect_status` | `302` |
 
 A complete configuration:
 
@@ -452,34 +473,90 @@ A complete configuration:
   "serve": {
     "host": "127.0.0.1",
     "port": 32919,
-    "index": ["index.nomen", "index.html"]
+    "index": ["index.nomen", "index.html"],
+    "static": true,
+    "static_extensions": [],
+    "list": true,
+    "denied_status": 404,
+    "denied_body": "Not Found\n",
+    "redirect_status": 302
   }
 }
 ```
 
-Command-line `--host` and `--port` override the `serve` section.
+Command-line `--host`, `--port`, `--static`, `--static-ext`, `--list`,
+`--deny-status`, `--deny-body`, and `--redirect-status` override the `serve`
+section.
 
 ## Server
 
 `nomencode serve examples/site` starts a development server:
 
 - A request for a `.nomen` file parses and renders it as a page.
-- Other files are sent unchanged with a content type based on their extension.
+- Other files are sent unchanged when the static policy allows them.
 - A directory request uses the configured index files, or shows a directory
-  listing when no index exists.
+  listing when no index exists and listings are enabled.
 - Extension-less paths try `name.nomen`, `name/index.nomen`, `name.html`, and
-  `name/index.html`.
+  `name/index.html`, skipping candidates the static policy denies.
 - Dotfiles and `nomencode.config.json` are not served. Path traversal is
   rejected.
 - A page with parse errors returns `500` and an HTML page listing diagnostics.
-- A page with `@redirect` returns `302`.
+- A page with `@redirect` returns `301` or `302` with a `Location` header.
+
+### Static files
+
+`serve.static` controls everything except `.nomen` documents:
+
+| Value | Behavior |
+|---|---|
+| `true` / `"allow"` | Serve any file in the directory |
+| `false` / `"deny"` / `"nomen"` | Serve only `.nomen` documents |
+
+When `serve.static_extensions` is not empty, only those extensions (and `.nomen`
+documents) are served.
+
+The command line accepts `--static allow|deny`, `--static-ext .css,.png`, and
+`--list on|off`. A denied request uses `serve.denied_status` (default `404`) and
+`serve.denied_body`; set them to `403` and a message when a visible refusal is
+better than hiding the file.
+
+Directories without an index follow the same rules: listings are shown only when
+`serve.list` is true and static files are enabled, otherwise the request is
+denied. This keeps a static-only build from exposing a file listing.
+
+### Running servers
+
+`nomencode open <file>` serves the file's directory and opens the page in the
+default browser. The default port is 32919.
+
+If a server for the same directory is already running, `open` reuses it and
+opens the page on its port. If another directory is served on the port, `open`
+exits with code `3` and prints the options:
+
+```
+nomencode open "D:\docs\page.nomen" --another
+nomencode open "D:\docs\page.nomen" --restart
+nomencode stop 1234
+```
+
+`--another` keeps the running server and starts the new one on a free port.
+`--restart` stops the running server and reuses its port. When the file
+association launches `open` (`--gui`), the same three choices appear in a
+dialog; the command line never prompts.
+
+`serve` records its server too, so `nomencode status` lists every running
+server with its pid, URL, and directory, and `nomencode stop` accepts an
+optional pid or `--port`. State files live next to the user-global config
+(`server-<pid>.json` under the same directory, or `NOMENCODE_STATE_DIR`).
+
+### Page metadata
+
+Full pages include `generator`, `nomencode_version`, `nomencode_edition`,
+`nomencode_language`, `description`, `og:site_name`, `og:title`,
+`og:description`, `og:type`, and `nomencode_document`. Pages served over HTTP
+also get `og:url` and `nomencode_url` for the requested address.
 
 The server is single-threaded and intended for local preview, not production.
-
-`nomencode open <file>` serves the file's directory, opens the page in the
-default browser, and uses port 32919. If that port is taken, it picks a free
-port and reports the new address. `nomencode stop` stops servers started by
-`open`.
 
 The Windows installer registers NomenCode for `.nomen` files, so double-clicking
 a file opens it without a console window. The Linux archives include a desktop
@@ -518,7 +595,9 @@ src/
   from_md.c     Markdown -> NomenCode
   from_html.c   HTML -> NomenCode
   server.c      static file server and page rendering
+  state.c       running-server records for open, stop, and status
   open.c        opens a document in a browser and stops those servers
+  version.h     tool, language, and edition strings
   json.c        JSON parser and writer
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock
@@ -563,7 +642,8 @@ python tests/run.py
 ```
 
 The suite covers the example site, HTML/Markdown conversion, syntax errors,
-strict mode, template recursion, configuration discovery, and the HTTP server.
+strict mode, template recursion, configuration discovery, static policy, server
+conflicts, and the HTTP server.
 Set `NC_BIN` to test a different binary. GitHub Actions runs the same suite on
 Ubuntu, macOS, and Windows.
 

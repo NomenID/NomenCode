@@ -160,6 +160,11 @@ int nc_plat_has_console(void)
     return GetConsoleWindow() != NULL;
 }
 
+void nc_plat_sleep_ms(int ms)
+{
+    if (ms > 0) Sleep((DWORD)ms);
+}
+
 void nc_plat_notify(const char *text)
 {
     if (nc_plat_has_console()) {
@@ -190,6 +195,203 @@ int nc_plat_open_url(const char *url)
     HINSTANCE rc = ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
     free(w);
     return (INT_PTR)rc > 32 ? 0 : -1;
+}
+
+typedef struct ChoiceState {
+    int count;
+    int choice;
+} ChoiceState;
+
+static LRESULT CALLBACK choice_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    ChoiceState *st = (ChoiceState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    switch (msg) {
+    case WM_COMMAND: {
+        int id = LOWORD(wp);
+        if (st && id >= 1000 && id < 1000 + st->count) {
+            st->choice = id - 1000;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (id == IDCANCEL) {
+            if (st) st->choice = -1;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    }
+    case WM_CTLCOLORSTATIC: {
+        HDC dc = (HDC)wp;
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+        return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
+    }
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE) {
+            if (st) st->choice = -1;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (wp == VK_RETURN) {
+            HWND focus = GetFocus();
+            if (focus && focus != hwnd) SendMessageW(focus, BM_CLICK, 0, 0);
+            return 0;
+        }
+        if (wp == VK_TAB && st) {
+            HWND focus = GetFocus();
+            HWND next = GetNextDlgTabItem(hwnd, focus, (GetKeyState(VK_SHIFT) & 0x8000) != 0);
+            if (next) SetFocus(next);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        if (st) st->choice = -1;
+        DestroyWindow(hwnd);
+        return 0;
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static wchar_t *choice_text(const char *utf8)
+{
+    wchar_t *wide = nc_utf8_to_wide(utf8);
+    if (!wide) return NULL;
+    size_t len = wcslen(wide);
+    size_t lines = 0;
+    size_t i;
+    for (i = 0; i < len; i++) {
+        if (wide[i] == L'\n') lines++;
+    }
+    if (lines == 0) return wide;
+
+    wchar_t *out = (wchar_t *)nc_xmalloc((len + lines + 1) * sizeof(wchar_t));
+    size_t j = 0;
+    for (i = 0; i < len; i++) {
+        if (wide[i] == L'\n') {
+            out[j++] = L'\r';
+            out[j++] = L'\n';
+        } else {
+            out[j++] = wide[i];
+        }
+    }
+    out[j] = L'\0';
+    free(wide);
+    return out;
+}
+
+int nc_plat_choose(const char *title, const char *text, const char *const *labels, int count)
+{
+    if (count < 1 || count > 4 || !labels) return -2;
+
+    HINSTANCE instance = GetModuleHandleW(NULL);
+    WNDCLASSW wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = choice_proc;
+    wc.hInstance = instance;
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    wc.lpszClassName = L"NomenCodeChoice";
+    if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return -2;
+
+    wchar_t *title_w = choice_text(title ? title : "NomenCode");
+    wchar_t *text_w = choice_text(text ? text : "");
+    if (!title_w || !text_w) {
+        free(title_w);
+        free(text_w);
+        return -2;
+    }
+
+    DWORD style = WS_CAPTION | WS_SYSMENU | WS_POPUP;
+    DWORD exstyle = WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT;
+    RECT rc = {0, 0, 560, 300};
+    AdjustWindowRectEx(&rc, style, FALSE, exstyle);
+    int width = rc.right - rc.left;
+    int height = rc.bottom - rc.top;
+    RECT work;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    int x = work.left + (work.right - work.left - width) / 2;
+    int y = work.top + (work.bottom - work.top - height) / 2;
+
+    HWND hwnd = CreateWindowExW(exstyle, L"NomenCodeChoice", title_w, style,
+                                x, y, width, height, NULL, NULL, instance, NULL);
+    free(title_w);
+    if (!hwnd) {
+        free(text_w);
+        return -2;
+    }
+
+    ChoiceState state;
+    state.count = count;
+    state.choice = -1;
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)&state);
+
+    HFONT font = NULL;
+    HDC hdc = GetDC(hwnd);
+    if (hdc) {
+        int font_height = -MulDiv(9, GetDeviceCaps(hdc, LOGPIXELSY), 72);
+        font = CreateFontW(font_height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        ReleaseDC(hwnd, hdc);
+    }
+
+    HWND label = CreateWindowExW(0, L"STATIC", text_w,
+                                 WS_CHILD | WS_VISIBLE | SS_LEFT,
+                                 24, 20, 512, 180, hwnd, NULL, instance, NULL);
+    free(text_w);
+    if (!label) {
+        DestroyWindow(hwnd);
+        if (font) DeleteObject(font);
+        return -2;
+    }
+
+    int button_w = 120;
+    int button_h = 32;
+    int gap = 12;
+    int total = count * button_w + (count - 1) * gap;
+    int bx = 560 - 24 - total;
+    int by = 240;
+    int i;
+    for (i = 0; i < count; i++) {
+        wchar_t *label_w = nc_utf8_to_wide(labels[i] ? labels[i] : "");
+        if (!label_w) {
+            DestroyWindow(hwnd);
+            if (font) DeleteObject(font);
+            return -2;
+        }
+        DWORD button_style = WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                             (i == 0 ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
+        CreateWindowExW(0, L"BUTTON", label_w, button_style,
+                        bx + i * (button_w + gap), by, button_w, button_h,
+                        hwnd, (HMENU)(INT_PTR)(1000 + i), instance, NULL);
+        free(label_w);
+    }
+
+    if (font) {
+        SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
+        for (i = 0; i < count; i++) {
+            HWND button = GetDlgItem(hwnd, 1000 + i);
+            if (button) SendMessageW(button, WM_SETFONT, (WPARAM)font, TRUE);
+        }
+    }
+
+    HWND first = GetDlgItem(hwnd, 1000);
+    ShowWindow(hwnd, SW_SHOWNORMAL);
+    UpdateWindow(hwnd);
+    SetForegroundWindow(hwnd);
+    if (first) SetFocus(first);
+
+    MSG msg;
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    if (font) DeleteObject(font);
+    return state.choice;
 }
 
 long nc_plat_pid(void)
@@ -553,10 +755,28 @@ int nc_plat_has_console(void)
     return isatty(2);
 }
 
+void nc_plat_sleep_ms(int ms)
+{
+    if (ms <= 0) return;
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
+}
+
 void nc_plat_notify(const char *text)
 {
     fprintf(stderr, "%s\n", text);
     fflush(stderr);
+}
+
+int nc_plat_choose(const char *title, const char *text, const char *const *labels, int count)
+{
+    (void)title;
+    (void)text;
+    (void)labels;
+    (void)count;
+    return -2;
 }
 
 int nc_plat_open_url(const char *url)

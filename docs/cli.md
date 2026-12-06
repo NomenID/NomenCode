@@ -24,6 +24,15 @@ nomencode <command> --help
 | `--host <host>` | Bind address for `serve` and `open` |
 | `--port <port>` | Port for `serve` and `open` (default 32919) |
 | `--no-browser` | Print the page URL without opening a browser (`open`) |
+| `--another` | Keep a running server and use a free port |
+| `--restart` | Stop the server on the port, then start this one |
+| `--static <mode>` | `allow` or `deny` non-`.nomen` files |
+| `--static-ext <list>` | Comma-separated extensions to allow |
+| `--list <on\|off>` | Directory listings (default `on`) |
+| `--deny-status <n>` | Status for denied files (default `404`) |
+| `--deny-body <text>` | Body for denied files |
+| `--redirect-status <n>` | Default `@redirect` status, `301` or `302` |
+| `--gui` | Show the conflict dialog instead of printing options (`open`) |
 | `--force` | Overwrite files for `init` |
 
 Use `-` as the input file to read from standard input.
@@ -58,8 +67,8 @@ nomencode render <file> [--full] [-o <path>]
 ```
 
 Writes HTML. Without `--full`, the output is a fragment. With `--full`, it is a
-complete page with a title, generator tag, and a small default stylesheet.
-`@redirect` becomes a meta refresh in full pages.
+complete page with a title, the NomenCode meta tags, and a small default
+stylesheet. `@redirect` becomes a meta refresh in full pages.
 
 ```
 nomencode render index.nomen --full -o index.html
@@ -105,29 +114,48 @@ elements are unwrapped.
 
 ```
 nomencode serve <dir> [--host <host>] [--port <port>]
+                [--another | --restart] [--static allow|deny]
+                [--static-ext <.ext,...>] [--list on|off]
+                [--deny-status <n>] [--deny-body <text>]
 ```
 
-Serves a directory over HTTP. `.nomen` files are rendered, other files are sent
-unchanged. The defaults come from the `serve` section of the configuration.
-See [Server](server.md).
+Serves a directory over HTTP. `.nomen` files are rendered; other files follow
+the static policy. The defaults come from the `serve` section of the
+configuration. See [Server](server.md).
+
+When the port is taken by another NomenCode server, the command prints
+`--another`, `--restart`, and `--port` and exits with code `3`.
 
 ## open
 
 ```
 nomencode open <file> [--host <host>] [--port <port>] [--no-browser]
+               [--another | --restart] [--gui]
 ```
 
-Serves the file's directory and opens the page in the default browser. The
-default port is 32919; when it is in use, the server picks a free port and
-reports the new address. `--no-browser` prints the page URL instead.
+Serves the file's directory and opens the page in the default browser. A
+running server for the same directory is reused. A server for another directory
+on the port produces the same exit code `3` and options as `serve`.
+
+`--another` and `--restart` choose the conflict action without a prompt.
+`--gui` shows a dialog with the three choices; the file association uses it.
+`--no-browser` prints the page URL instead of opening a browser.
 
 ## stop
 
 ```
-nomencode stop
+nomencode stop [pid] [--port <port>]
 ```
 
-Stops servers started by `open`.
+Stops every running server, or one server by pid or port.
+
+## status
+
+```
+nomencode status
+```
+
+Lists running servers with their pid, URL, and served directory.
 
 ## config
 
@@ -163,3 +191,4 @@ Prints the version number.
 | `0` | Success |
 | `1` | Parse, render, or validation errors |
 | `2` | Usage error, configuration error, or I/O failure |
+| `3` | A NomenCode server is already using the port; choose `--another` or `--restart` |
