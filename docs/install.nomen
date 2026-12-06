@@ -17,19 +17,19 @@ Each release contains these files:
 Download from {url:https://dl.caellab.com/file/nomencode/|https://dl.caellab.com/file/nomencode/}; the same files are mirrored on
 {url:https://github.com/NomenID/NomenCode/releases|https://github.com/NomenID/NomenCode/releases}.
 
-Version 3.1 adds a static file policy, redirect status codes, and controls for
-running servers; see <a href="server">Server</a>. Safe HTML from 3.0 is described in
-<a href="html">HTML</a>.
+Version 3.2 ships the documentation in NomenCode's own syntax, described in
+<a href="syntax">Syntax</a>. Safe HTML from 3.0 is covered in <a href="html">HTML</a>;
+the static file policy and server controls from 3.1 are in <a href="server">Server</a>.
 
-For version 3.1 the direct links are:
+For version 3.2 the direct links are:
 
 ::table
 | System | Download |
 | --- | --- |
-| Windows installer | {url:https://dl.caellab.com/file/nomencode/nomencode-3.1-windows-x86_64-setup.exe|https://dl.caellab.com/file/nomencode/nomencode-3.1-windows-x86_64-setup.exe} |
-| Windows portable | {url:https://dl.caellab.com/file/nomencode/nomencode-3.1-windows-x86_64.exe|https://dl.caellab.com/file/nomencode/nomencode-3.1-windows-x86_64.exe} |
-| Linux x86_64 | {url:https://dl.caellab.com/file/nomencode/nomencode-3.1-linux-x86_64.tar.gz|https://dl.caellab.com/file/nomencode/nomencode-3.1-linux-x86_64.tar.gz} |
-| macOS universal | {url:https://dl.caellab.com/file/nomencode/nomencode-3.1-macos-universal.tar.gz|https://dl.caellab.com/file/nomencode/nomencode-3.1-macos-universal.tar.gz} |
+| Windows installer | {url:https://dl.caellab.com/file/nomencode/nomencode-3.2-windows-x86_64-setup.exe|https://dl.caellab.com/file/nomencode/nomencode-3.2-windows-x86_64-setup.exe} |
+| Windows portable | {url:https://dl.caellab.com/file/nomencode/nomencode-3.2-windows-x86_64.exe|https://dl.caellab.com/file/nomencode/nomencode-3.2-windows-x86_64.exe} |
+| Linux x86_64 | {url:https://dl.caellab.com/file/nomencode/nomencode-3.2-linux-x86_64.tar.gz|https://dl.caellab.com/file/nomencode/nomencode-3.2-linux-x86_64.tar.gz} |
+| macOS universal | {url:https://dl.caellab.com/file/nomencode/nomencode-3.2-macos-universal.tar.gz|https://dl.caellab.com/file/nomencode/nomencode-3.2-macos-universal.tar.gz} |
 ::end
 
 The Windows installer places the program, README, license texts, examples, and
