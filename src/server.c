@@ -34,6 +34,11 @@ typedef int nc_socket;
 #define nc_close_socket close
 #endif
 
+static const char FAVICON_LINK[] =
+    "<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml;base64,"
+    "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJOb21lbkNvZGUiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSIjMGQxMTE3Ii8+CiAgPHBhdGggZD0iTTE3NSAzNDhWMTcwbDE2MiAxNzhWMTcwIiBmaWxsPSJub25lIiBzdHJva2U9IiNlNmVkZjMiIHN0cm9rZS13aWR0aD0iMzIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0xNTAgMTIwQzEyNiAxMjAgMTI2IDE0NCAxMjYgMTcyVjIxNkMxMjYgMjQwIDExMCAyNTYgOTIgMjU2QzExMCAyNTYgMTI2IDI3MiAxMjYgMjk2VjM0MEMxMjYgMzY4IDEyNiAzOTIgMTUwIDM5MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2FhMmY3IiBzdHJva2Utd2lkdGg9IjMwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMzYyIDEyMEMzODYgMTIwIDM4NiAxNDQgMzg2IDE3MlYyMTZDMzg2IDI0MCA0MDIgMjU2IDQyMCAyNTZDNDAyIDI1NiAzODYgMjcyIDM4NiAyOTZWMzQwQzM4NiAzNjggMzg2IDM5MiAzNjIgMzkyIiBmaWxsPSJub25lIiBzdHJva2U9IiM3YWEyZjciIHN0cm9rZS13aWR0aD0iMzAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgo8L3N2Zz4K"
+    "\">\n";
+
 static volatile sig_atomic_t g_stop = 0;
 
 static void on_signal(int sig)
@@ -216,6 +221,7 @@ static void serve_directory(nc_socket s, NcArena *a, const char *dir, const char
     nc_buf_init(&page);
     nc_buf_puts(&page, "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">");
     nc_buf_puts(&page, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+    nc_buf_puts(&page, FAVICON_LINK);
     nc_buf_puts(&page, "<title>Index of ");
     html_escape(&page, url);
     nc_buf_puts(&page, "</title><style>body{font:16px/1.6 -apple-system,\"Segoe UI\",sans-serif;"
@@ -280,6 +286,7 @@ static void error_page(nc_socket s, NcParser *p, const char *path, int head_only
     nc_buf_init(&b);
     nc_buf_puts(&b, "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">");
     nc_buf_puts(&b, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+    nc_buf_puts(&b, FAVICON_LINK);
     nc_buf_puts(&b, "<title>NomenCode error</title><style>body{font:16px/1.6 -apple-system,"
                     "\"Segoe UI\",sans-serif;max-width:860px;margin:40px auto;padding:0 20px;color:#1f2328}"
                     "pre{background:#f6f8fa;border:1px solid #e5e7eb;padding:16px;border-radius:6px;"
@@ -302,6 +309,19 @@ static void error_page(nc_socket s, NcParser *p, const char *path, int head_only
     send_response(s, 500, "Internal Server Error", "text/html; charset=utf-8",
                   b.data ? b.data : "", b.len, head_only, NULL);
     nc_buf_free(&b);
+}
+
+static char *with_favicon(const char *html)
+{
+    const char *head = strstr(html, "<head>");
+    if (!head) return nc_xstrdup(html);
+    head += strlen("<head>");
+    NcBuf out;
+    nc_buf_init(&out);
+    nc_buf_putn(&out, html, (size_t)(head - html));
+    nc_buf_puts(&out, FAVICON_LINK);
+    nc_buf_puts(&out, head);
+    return nc_buf_take(&out);
 }
 
 static void serve_nomen(nc_socket s, NcConfig *cfg, const char *path, int head_only)
@@ -330,8 +350,10 @@ static void serve_nomen(nc_socket s, NcConfig *cfg, const char *path, int head_o
         nc_arena_free(&arena);
         return;
     }
-    send_response(s, 200, "OK", "text/html; charset=utf-8", html, strlen(html), head_only, NULL);
+    char *page = with_favicon(html);
     free(html);
+    send_response(s, 200, "OK", "text/html; charset=utf-8", page, strlen(page), head_only, NULL);
+    free(page);
     nc_arena_free(&arena);
 }
 

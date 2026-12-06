@@ -374,6 +374,7 @@ def test_server():
         assert ready, "server did not start"
         status, body = fetch(base + "/")
         assert status == 200 and "<h2>Welcome</h2>" in body
+        assert "data:image/svg+xml;base64" in body
         status, body = fetch(base + "/about.nomen")
         assert status == 200 and "<h2>About this example</h2>" in body
         status, body = fetch(base + "/style.css")
