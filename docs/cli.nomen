@@ -30,7 +30,8 @@ nomencode <command> --help
 | {code}--deny-status <n>{/code} | Status for denied files (default {code}404{/code}) |
 | {code}--deny-body <text>{/code} | Body for denied files |
 | {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} |
-| {code}--gui{/code} | Show the conflict dialog instead of printing options ({code}open{/code}) |
+| {code}--desktop{/code} | Show the conflict dialog; used by the desktop launcher ({code}open{/code}) |
+| {code}--gui{/code} | Same dialog switch for a command line ({code}open{/code}) |
 | {code}--force{/code} | Overwrite files for {code}init{/code} |
 ::end
 
@@ -130,15 +131,17 @@ When the port is taken by another NomenCode server, the command prints
 
 ::code
 nomencode open <file> [--host <host>] [--port <port>] [--no-browser]
-               [--another | --restart] [--gui]
+               [--another | --restart] [--desktop | --gui]
 ::end
 
 Serves the file's directory and opens the page in the default browser. A
-running server for the same directory is reused. A server for another directory
-on the port produces the same exit code {code}3{/code} and options as {code}serve{/code}.
+running server for the same directory or a parent directory is reused. A
+directory outside the served tree on the port produces the same exit code
+{code}3{/code} and options as {code}serve{/code}.
 
 {code}--another{/code} and {code}--restart{/code} choose the conflict action without a prompt.
-{code}--gui{/code} shows a dialog with the three choices; the file association uses it.
+{code}--desktop{/code} shows a dialog with the three choices; the file association uses it.
+{code}--gui{/code} does the same from a command line.
 {code}--no-browser{/code} prints the page URL instead of opening a browser.
 
 :: stop

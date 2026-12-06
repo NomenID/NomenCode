@@ -369,6 +369,21 @@ char *nc_path_norm(NcArena *a, const char *path)
     return result;
 }
 
+int nc_path_under(const char *path, const char *root)
+{
+    if (!path || !root) return 0;
+    size_t n = strlen(root);
+    if (n == 0) return 0;
+#ifdef _WIN32
+    if (nc_strncmp_ci(path, root, n) != 0) return 0;
+#else
+    if (strncmp(path, root, n) != 0) return 0;
+#endif
+    if (path[n] == '\0') return 1;
+    if (root[n - 1] == '/') return 1;
+    return path[n] == '/';
+}
+
 void nc_url_path_encode(NcBuf *b, const char *s)
 {
     static const char *hex = "0123456789ABCDEF";

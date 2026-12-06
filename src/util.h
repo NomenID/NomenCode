@@ -57,6 +57,7 @@ const char *nc_basename(const char *path);
 const char *nc_extension(const char *path);
 int nc_path_is_abs(const char *path);
 char *nc_path_norm(NcArena *a, const char *path);
+int nc_path_under(const char *path, const char *root);
 char *nc_path_abs(NcArena *a, const char *path);
 int nc_path_exists(const char *path);
 int nc_path_is_dir(const char *path);

@@ -154,16 +154,6 @@ int nc_state_scan(NcArena *a, const char *dir, NcServerInfo **list, int *count)
     return fc.count;
 }
 
-static int same_path(const char *a, const char *b)
-{
-    if (!a || !b) return 0;
-#ifdef _WIN32
-    return nc_strieq(a, b);
-#else
-    return nc_streq(a, b);
-#endif
-}
-
 int nc_state_find_port(NcArena *a, const char *dir, int port, NcServerInfo *out)
 {
     NcServerInfo *list = NULL;
@@ -179,19 +169,26 @@ int nc_state_find_port(NcArena *a, const char *dir, int port, NcServerInfo *out)
     return 0;
 }
 
-int nc_state_find_root(NcArena *a, const char *dir, const char *root, NcServerInfo *out)
+int nc_state_find_covering(NcArena *a, const char *dir, const char *path, NcServerInfo *out)
 {
     NcServerInfo *list = NULL;
     int count = 0;
     nc_state_scan(a, dir, &list, &count);
+    int best = -1;
+    size_t best_len = 0;
     int i;
     for (i = 0; i < count; i++) {
-        if (list[i].root && list[i].root[0] && same_path(list[i].root, root)) {
-            if (out) *out = list[i];
-            return 1;
+        if (!list[i].root || !list[i].root[0]) continue;
+        if (!nc_path_under(path, list[i].root)) continue;
+        size_t len = strlen(list[i].root);
+        if (best < 0 || len > best_len) {
+            best = i;
+            best_len = len;
         }
     }
-    return 0;
+    if (best < 0) return 0;
+    if (out) *out = list[best];
+    return 1;
 }
 
 void nc_state_remove(const char *path)

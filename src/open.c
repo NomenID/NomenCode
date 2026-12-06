@@ -11,10 +11,11 @@
 
 static char *page_path(NcArena *a, const char *file, const char *root)
 {
-    size_t n = strlen(root);
     const char *rel = file;
-    if (strncmp(file, root, n) == 0) rel = file + n;
-    while (*rel == '/') rel++;
+    if (nc_path_under(file, root)) {
+        rel = file + strlen(root);
+        while (*rel == '/') rel++;
+    }
 
     NcBuf b;
     nc_buf_init(&b);
@@ -101,10 +102,11 @@ int nc_open_run(NcConfig *cfg, const char *target, const NcOpenOptions *opts)
 
     if (state_dir && busy != NC_BUSY_ANOTHER) {
         NcServerInfo existing;
-        if (nc_state_find_root(&arena, state_dir, root, &existing)) {
+        if (nc_state_find_covering(&arena, state_dir, abs, &existing)) {
+            char *served_page = page_path(&arena, abs, existing.root);
             char url[4096];
             snprintf(url, sizeof(url), "http://%s:%d%s", url_host(existing.host),
-                     existing.port, page);
+                     existing.port, served_page);
             if (!quiet) {
                 printf("Using the server already running at http://%s:%d/ (root: %s)\n",
                        url_host(existing.host), existing.port,

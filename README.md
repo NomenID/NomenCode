@@ -100,7 +100,8 @@ Options:
 | `--host <host>` | Bind address for `serve` and `open` |
 | `--port <port>` | Port for `serve` and `open` (default 32919) |
 | `--no-browser` | Print the page URL without opening a browser (`open`) |
-| `--gui` | Show the conflict dialog instead of printing options (`open`) |
+| `--desktop` | Show the conflict dialog; used by the desktop launcher (`open`) |
+| `--gui` | Same dialog switch for a command line (`open`) |
 | `--another` | Keep a running server and use a free port |
 | `--restart` | Stop the server on the port, then start this one |
 | `--static <mode>` | `allow` or `deny` non-`.nomen` files |
@@ -460,7 +461,7 @@ Directories without an index follow the same rules: listings are shown only when
 
 `nomencode open <file>` serves the file's directory and opens the page in the default browser. The default port is 32919.
 
-If a server for the same directory is already running, `open` reuses it and opens the page on its port. If another directory is served on the port, `open` exits with code `3` and prints the options:
+If a server for the same directory or a parent directory is already running, `open` reuses it and opens the page on its port. If a directory outside the served tree is on the port, `open` exits with code `3` and prints the options:
 
 ```
 nomencode open "D:\docs\page.nomen" --another
@@ -468,7 +469,7 @@ nomencode open "D:\docs\page.nomen" --restart
 nomencode stop 1234
 ```
 
-`--another` keeps the running server and starts the new one on a free port. `--restart` stops the running server and reuses its port. When the file association launches `open` (`--gui`), the same three choices appear in a dialog; the command line never prompts.
+`--another` keeps the running server and starts the new one on a free port. `--restart` stops the running server and reuses its port. When the file association launches `open` (`--desktop`), the same three choices appear in a dialog; `--gui` does the same from a command line, and without either flag the command never prompts.
 
 `serve` records its server too, so `nomencode status` lists every running server with its pid, URL, and directory, and `nomencode stop` accepts an optional pid or `--port`. State files live next to the user-global config (`server-<pid>.json` under the same directory, or `NOMENCODE_STATE_DIR`).
 

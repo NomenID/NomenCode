@@ -112,7 +112,8 @@ Options:
 | {code}--host <host>{/code} | Bind address for {code}serve{/code} and {code}open{/code} |
 | {code}--port <port>{/code} | Port for {code}serve{/code} and {code}open{/code} (default 32919) |
 | {code}--no-browser{/code} | Print the page URL without opening a browser ({code}open{/code}) |
-| {code}--gui{/code} | Show the conflict dialog instead of printing options ({code}open{/code}) |
+| {code}--desktop{/code} | Show the conflict dialog; used by the desktop launcher ({code}open{/code}) |
+| {code}--gui{/code} | Same dialog switch for a command line ({code}open{/code}) |
 | {code}--another{/code} | Keep a running server and use a free port |
 | {code}--restart{/code} | Stop the server on the port, then start this one |
 | {code}--static <mode>{/code} | {code}allow{/code} or {code}deny{/code} non-{code}.nomen{/code} files |
@@ -541,9 +542,9 @@ denied. This keeps a static-only build from exposing a file listing.
 {code}nomencode open <file>{/code} serves the file's directory and opens the page in the
 default browser. The default port is 32919.
 
-If a server for the same directory is already running, {code}open{/code} reuses it and
-opens the page on its port. If another directory is served on the port, {code}open{/code}
-exits with code {code}3{/code} and prints the options:
+If a server for the same directory or a parent directory is already running, {code}open{/code}
+reuses it and opens the page on its port. If a directory outside the served tree is
+on the port, {code}open{/code} exits with code {code}3{/code} and prints the options:
 
 ::code
 nomencode open "D:\docs\page.nomen" --another
@@ -553,8 +554,9 @@ nomencode stop 1234
 
 {code}--another{/code} keeps the running server and starts the new one on a free port.
 {code}--restart{/code} stops the running server and reuses its port. When the file
-association launches {code}open{/code} ({code}--gui{/code}), the same three choices appear in a
-dialog; the command line never prompts.
+association launches {code}open{/code} ({code}--desktop{/code}), the same three choices appear in a
+dialog; {code}--gui{/code} does the same from a command line, and without either flag the
+command never prompts.
 
 {code}serve{/code} records its server too, so {code}nomencode status{/code} lists every running
 server with its pid, URL, and directory, and {code}nomencode stop{/code} accepts an

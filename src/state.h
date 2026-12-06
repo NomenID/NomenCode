@@ -19,7 +19,7 @@ char *nc_state_dir(NcArena *a);
 char *nc_state_write(NcArena *a, const char *dir, const NcServerInfo *info);
 int nc_state_scan(NcArena *a, const char *dir, NcServerInfo **list, int *count);
 int nc_state_find_port(NcArena *a, const char *dir, int port, NcServerInfo *out);
-int nc_state_find_root(NcArena *a, const char *dir, const char *root, NcServerInfo *out);
+int nc_state_find_covering(NcArena *a, const char *dir, const char *path, NcServerInfo *out);
 void nc_state_remove(const char *path);
 
 #endif

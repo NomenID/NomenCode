@@ -76,7 +76,8 @@ static void usage(FILE *f)
         "  --host <host>     Bind address for serve (default 127.0.0.1)\n"
         "  --port <port>     Port for serve and open (default 32919)\n"
         "  --no-browser      Print the page URL without opening a browser\n"
-        "  --gui             Show the browser conflict dialog (used by file association)\n"
+        "  --desktop         Show the conflict dialog (used by the desktop launcher)\n"
+        "  --gui             Same dialog switch for a command line\n"
         "  --another         Keep a running server and use a free port\n"
         "  --restart         Stop the server on the port, then start this one\n"
         "  --static <mode>   allow or deny non-.nomen files (default allow)\n"
@@ -170,17 +171,18 @@ static int command_usage(FILE *f, const char *cmd)
     if (nc_strieq(cmd, "open")) {
         fputs(
             "Usage: nomencode open <file> [--host <host>] [--port <port>] [--no-browser]\n"
-            "       [--another | --restart] [--gui]\n"
+            "       [--another | --restart] [--desktop | --gui]\n"
             "\n"
             "Serve the file's directory and open the page in the default browser.\n"
-            "If a server for the same directory is already running, its address is\n"
-            "reused. If another directory is served on the port, the command reports\n"
-            "the options and exits with code 3; run it again with --another or\n"
-            "--restart. With --gui (used by the file association), the same choices\n"
+            "A server already serving the file's directory or a parent directory is\n"
+            "reused. A directory outside the served tree on the port reports the\n"
+            "options and exits with code 3; run it again with --another or --restart.\n"
+            "With --desktop (used by the file association) or --gui, the same choices\n"
             "appear in a dialog instead.\n"
             "\n"
             "  --no-browser   Print the page URL instead of opening a browser\n"
-            "  --gui          Show the conflict dialog instead of printing options\n"
+            "  --desktop      Show the conflict dialog; passed by the desktop launcher\n"
+            "  --gui          Same dialog switch for a command line\n"
             "  --another      Keep the running server and use a free port\n"
             "  --restart      Stop the running server and serve this document\n\n", f);
         return 1;
@@ -919,6 +921,8 @@ static int nc_main(int argc, char **argv)
             if (i + 1 < argc) opts.links = argv[++i];
         } else if (nc_streq(arg, "--no-browser")) {
             opts.no_browser = 1;
+        } else if (nc_streq(arg, "--desktop")) {
+            opts.gui = 1;
         } else if (nc_streq(arg, "--gui")) {
             opts.gui = 1;
         } else if (nc_streq(arg, "--another")) {

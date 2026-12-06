@@ -785,6 +785,12 @@ def test_open_reuse_and_conflict():
         second.mkdir()
         (first / "page.nomen").write_text(":: First\n", encoding="utf-8")
         (first / "other.nomen").write_text(":: Other\n", encoding="utf-8")
+        nested = first / "nested"
+        nested.mkdir()
+        (nested / "deep.nomen").write_text(":: Deep\n", encoding="utf-8")
+        similar = root / "first-other"
+        similar.mkdir()
+        (similar / "page.nomen").write_text(":: Similar\n", encoding="utf-8")
         (second / "page.nomen").write_text(":: Second\n", encoding="utf-8")
         state = root / "state"
         env = dict(os.environ, NOMENCODE_STATE_DIR=str(state))
@@ -803,6 +809,25 @@ def test_open_reuse_and_conflict():
             assert reused.returncode == 0, reused.stderr
             assert "Using the server already running" in reused.stdout
             assert len(list(state.glob("server-*.json"))) == 1
+
+            nested_open = subprocess.run(
+                [str(BIN), "open", str(nested / "deep.nomen"), "--port", str(port),
+                 "--no-browser", "--desktop"],
+                cwd=str(first), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, env=env, timeout=10,
+            )
+            assert nested_open.returncode == 0, nested_open.stderr
+            assert "Using the server already running" in nested_open.stdout
+            assert f"Page: http://127.0.0.1:{port}/nested/deep.nomen" in nested_open.stdout
+            assert len(list(state.glob("server-*.json"))) == 1
+
+            similar_open = subprocess.run(
+                [str(BIN), "open", str(similar / "page.nomen"), "--port", str(port),
+                 "--no-browser"],
+                cwd=str(similar), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, env=env, timeout=10,
+            )
+            assert similar_open.returncode == 3, similar_open.stdout
 
             conflict = subprocess.run(
                 [str(BIN), "open", str(second / "page.nomen"), "--port", str(port),
