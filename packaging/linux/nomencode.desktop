@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NomenCode
+Comment=Open NomenCode documents
+Exec=nomencode open %f
+Terminal=false
+MimeType=application/x-nomen;
+Categories=Utility;TextEditor;

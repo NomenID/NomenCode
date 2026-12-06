@@ -34,6 +34,12 @@ this implementation.
    nomencode serve .
    ```
 
+5. Open one document in the browser:
+
+   ```
+   nomencode open index.nomen
+   ```
+
 ## Documentation
 
 - [Installation](install.md): release binaries and building from source

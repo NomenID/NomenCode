@@ -18,27 +18,34 @@ Each release contains these files:
 Download from <https://dl.caellab.com/file/nomencode/>; the same files are mirrored on
 <https://github.com/NomenID/NomenCode/releases>.
 
-For version 2.0 the direct links are:
+For version 2.1 the direct links are:
 
 | System | Download |
 |---|---|
-| Windows installer | <https://dl.caellab.com/file/nomencode/nomencode-2.0-windows-x86_64-setup.exe> |
-| Windows portable | <https://dl.caellab.com/file/nomencode/nomencode-2.0-windows-x86_64.exe> |
-| Linux x86_64 | <https://dl.caellab.com/file/nomencode/nomencode-2.0-linux-x86_64.tar.gz> |
-| macOS universal | <https://dl.caellab.com/file/nomencode/nomencode-2.0-macos-universal.tar.gz> |
+| Windows installer | <https://dl.caellab.com/file/nomencode/nomencode-2.1-windows-x86_64-setup.exe> |
+| Windows portable | <https://dl.caellab.com/file/nomencode/nomencode-2.1-windows-x86_64.exe> |
+| Linux x86_64 | <https://dl.caellab.com/file/nomencode/nomencode-2.1-linux-x86_64.tar.gz> |
+| macOS universal | <https://dl.caellab.com/file/nomencode/nomencode-2.1-macos-universal.tar.gz> |
 
 The Windows installer places the program, README, license texts, examples, and
 documentation under the user's profile and adds the install directory to the
-user `PATH`. It does not require administrator rights. The portable executable is
-a single file with no installer and no bundled documentation.
+user `PATH`. It does not require administrator rights. It also registers `.nomen`
+files with NomenCode through `nomencode-open.exe`, a small launcher that starts
+the server without a console window. The portable executable is a single file
+with no installer, no file association, and no bundled documentation.
 
 The Linux and macOS archives contain the binary, README, license texts, examples,
-and documentation sources.
+and documentation sources. The Linux archive also contains a desktop entry and a
+MIME type for `.nomen` files.
 
 ## Windows
 
 Run the setup executable and follow the wizard. Open a new terminal after
 installation so the updated `PATH` is visible.
+
+Double-clicking a `.nomen` file starts the server, opens the page in the default
+browser, and keeps the console hidden. The server uses port 32919 and picks a
+free port when it is taken. `nomencode stop` stops servers started this way.
 
 To use the portable build, run `nomencode.exe` from the directory where it was
 saved, or add that directory to `PATH` yourself.
@@ -82,7 +89,23 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-The macOS release is a universal binary for Intel and Apple Silicon.
+The macOS release is a universal binary for Intel and Apple Silicon. The archive
+does not register a document handler; run `nomencode open page.nomen` to serve
+and open a document.
+
+To open `.nomen` files from the Linux file manager, install the desktop entry and
+MIME type from the archive for the current user:
+
+```
+mkdir -p ~/.local/share/applications ~/.local/share/mime/packages
+cp nomencode.desktop ~/.local/share/applications/
+cp nomencode-mime.xml ~/.local/share/mime/packages/nomencode.xml
+update-mime-database ~/.local/share/mime
+update-desktop-database ~/.local/share/applications
+```
+
+The desktop entry runs `nomencode open %f`; keep the binary on `PATH` or edit the
+`Exec` line to its full path.
 
 ## Check the build
 

@@ -25,13 +25,26 @@ Defaults come from the `serve` section of the configuration:
 {
   "serve": {
     "host": "127.0.0.1",
-    "port": 8080,
+    "port": 32919,
     "index": ["index.nomen", "index.html"]
   }
 }
 ```
 
 `--host` and `--port` override the config.
+
+## Opening a document
+
+`nomencode open <file>` uses the file's directory as the server root and opens
+the page in the default browser. The Windows installer registers `.nomen` files
+for this command; the Linux archives include a desktop entry and MIME type.
+
+The first choice is port 32919. If it is taken, the server binds a free port,
+reports the new address, and opens that address instead. Servers started by
+`open` are recorded in the user configuration directory; `nomencode stop` stops
+them.
+
+`--no-browser` prints the page URL without launching a browser.
 
 ## Errors and redirects
 

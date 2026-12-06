@@ -159,8 +159,10 @@ static int path_blocked(const char *path)
 static int path_under_root(const char *path, const char *root)
 {
     size_t n = strlen(root);
+    if (n == 0) return 0;
     if (n == 1 && root[0] == '/') return path[0] == '/';
     if (strncmp(path, root, n) != 0) return 0;
+    if (root[n - 1] == '/') return 1;
     if (path[n] == '\0' || path[n] == '/') return 1;
     return 0;
 }
@@ -179,23 +181,6 @@ static void html_escape(NcBuf *b, const char *s)
     }
 }
 
-static void href_encode(NcBuf *b, const char *s)
-{
-    static const char *hex = "0123456789ABCDEF";
-    const unsigned char *p = (const unsigned char *)s;
-    while (*p) {
-        unsigned char c = *p;
-        if (nc_is_alnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/') {
-            nc_buf_putc(b, (char)c);
-        } else {
-            nc_buf_putc(b, '%');
-            nc_buf_putc(b, hex[c >> 4]);
-            nc_buf_putc(b, hex[c & 15]);
-        }
-        p++;
-    }
-}
-
 typedef struct ListCtx {
     NcArena *a;
     const char *dir;
@@ -210,7 +195,7 @@ static int list_cb(const char *name, void *ud)
     char *full = nc_join_path(ctx->a, ctx->dir, name);
     int is_dir = nc_path_is_dir(full);
     nc_buf_puts(&ctx->items, "<li><a href=\"");
-    href_encode(&ctx->items, name);
+    nc_url_path_encode(&ctx->items, name);
     if (is_dir) nc_buf_putc(&ctx->items, '/');
     nc_buf_puts(&ctx->items, "\">");
     html_escape(&ctx->items, name);
@@ -458,7 +443,67 @@ static void handle_request(nc_socket s, NcConfig *cfg, const char *root)
     nc_arena_free(&arena);
 }
 
-int nc_server_run(NcConfig *cfg, const char *root_arg, const char *host, int port)
+static nc_socket bind_listener(const char *host, int port, int *actual)
+{
+    char port_str[16];
+    snprintf(port_str, sizeof(port_str), "%d", port);
+
+    struct addrinfo hints;
+    struct addrinfo *res = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    if (getaddrinfo(host, port_str, &hints, &res) != 0 || !res) return NC_INVALID;
+
+    nc_socket ls = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (ls == NC_INVALID) {
+        freeaddrinfo(res);
+        return NC_INVALID;
+    }
+    int yes = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
+    if (bind(ls, res->ai_addr, (int)res->ai_addrlen) != 0 || listen(ls, 32) != 0) {
+        nc_close_socket(ls);
+        freeaddrinfo(res);
+        return NC_INVALID;
+    }
+    freeaddrinfo(res);
+
+    *actual = port;
+    struct sockaddr_in bound;
+    memset(&bound, 0, sizeof(bound));
+    socklen_t blen = (socklen_t)sizeof(bound);
+    if (getsockname(ls, (struct sockaddr *)&bound, &blen) == 0) {
+        *actual = ntohs(bound.sin_port);
+    }
+    return ls;
+}
+
+static const char *browse_host(const char *host)
+{
+    if (!host || !host[0] || nc_streq(host, "0.0.0.0") || nc_streq(host, "::") ||
+        nc_streq(host, "[::]")) {
+        return "127.0.0.1";
+    }
+    return host;
+}
+
+static char *write_state(NcArena *a, const char *dir, int port)
+{
+    if (!dir || !dir[0] || nc_plat_make_dirs(dir) != 0) return NULL;
+    char *path = nc_arena_printf(a, "%s/server-%ld.json", dir, nc_plat_pid());
+    char body[128];
+    snprintf(body, sizeof(body), "{\"pid\":%ld,\"port\":%d}\n", nc_plat_pid(), port);
+    char *err = NULL;
+    if (nc_write_file(path, body, strlen(body), &err) != 0) {
+        free(err);
+        return NULL;
+    }
+    return path;
+}
+
+int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOptions *opts)
 {
 #ifdef _WIN32
     WSADATA wsa;
@@ -474,67 +519,67 @@ int nc_server_run(NcConfig *cfg, const char *root_arg, const char *host, int por
     signal(SIGTERM, on_signal);
 #endif
 
+    const char *host = opts && opts->host && opts->host[0] ? opts->host
+                     : (cfg && cfg->host && cfg->host[0] ? cfg->host : "127.0.0.1");
+    int want = opts && opts->port > 0 ? opts->port : (cfg && cfg->port > 0 ? cfg->port : 32919);
+
     NcArena arena;
     nc_arena_init(&arena);
     char *root = nc_path_abs(&arena, root_arg && root_arg[0] ? root_arg : ".");
-    if (strlen(root) > 1 && root[strlen(root) - 1] == '/') root[strlen(root) - 1] = '\0';
-
-    if (!host || !host[0]) host = "127.0.0.1";
-    char port_str[16];
-    snprintf(port_str, sizeof(port_str), "%d", port);
-
-    struct addrinfo hints;
-    struct addrinfo *res = NULL;
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-    if (getaddrinfo(host, port_str, &hints, &res) != 0 || !res) {
-        fprintf(stderr, "nomencode: cannot resolve %s\n", host);
-        nc_arena_free(&arena);
-#ifdef _WIN32
-        WSACleanup();
-#endif
-        return 1;
+    size_t root_len = strlen(root);
+    if (root_len > 1 && root[root_len - 1] == '/' && !(root_len == 3 && root[1] == ':')) {
+        root[root_len - 1] = '\0';
     }
 
-    nc_socket ls = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    int actual = 0;
+    nc_socket ls = bind_listener(host, want, &actual);
+    int fell_back = 0;
+    if (ls == NC_INVALID && want > 0 && opts && opts->fallback_if_busy) {
+        fell_back = 1;
+        ls = bind_listener(host, 0, &actual);
+    }
     if (ls == NC_INVALID) {
-        fputs("nomencode: cannot create socket\n", stderr);
-        freeaddrinfo(res);
+        fprintf(stderr, "nomencode: cannot bind %s:%d\n", host, want);
         nc_arena_free(&arena);
 #ifdef _WIN32
         WSACleanup();
 #endif
         return 1;
     }
-    int yes = 1;
-    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
 
-    if (bind(ls, res->ai_addr, (int)res->ai_addrlen) != 0 || listen(ls, 32) != 0) {
-        fprintf(stderr, "nomencode: cannot bind %s:%d\n", host, port);
-        nc_close_socket(ls);
-        freeaddrinfo(res);
-        nc_arena_free(&arena);
-#ifdef _WIN32
-        WSACleanup();
-#endif
-        return 1;
+    char page_url[4096];
+    page_url[0] = '\0';
+    if (opts && opts->page && opts->page[0]) {
+        snprintf(page_url, sizeof(page_url), "http://%s:%d%s", browse_host(host), actual, opts->page);
     }
-    freeaddrinfo(res);
 
-    int actual_port = port;
-    struct sockaddr_in bound;
-    memset(&bound, 0, sizeof(bound));
-    {
-        socklen_t blen = (socklen_t)sizeof(bound);
-        if (getsockname(ls, (struct sockaddr *)&bound, &blen) == 0) {
-            actual_port = ntohs(bound.sin_port);
+    if (!opts || !opts->quiet) {
+        printf("NomenCode server: http://%s:%d/  (root: %s)\n", host, actual, root);
+        if (page_url[0]) printf("Page: %s\n", page_url);
+        fflush(stdout);
+    }
+
+    if (fell_back) {
+        char note[1200];
+        if (page_url[0]) {
+            snprintf(note, sizeof(note),
+                     "Port %d is already in use. NomenCode is serving on %s instead.",
+                     want, page_url);
+        } else {
+            snprintf(note, sizeof(note),
+                     "Port %d is already in use. NomenCode is serving on port %d instead.",
+                     want, actual);
         }
+        nc_plat_notify(note);
     }
 
-    printf("NomenCode server: http://%s:%d/  (root: %s)\n", host, actual_port, root);
-    fflush(stdout);
+    if (opts && opts->launch_browser && page_url[0] && nc_plat_open_url(page_url) != 0) {
+        char note[1200];
+        snprintf(note, sizeof(note), "Could not open a browser. Open %s", page_url);
+        nc_plat_notify(note);
+    }
+
+    char *state = opts && opts->state_dir ? write_state(&arena, opts->state_dir, actual) : NULL;
 
     while (!g_stop) {
         fd_set rfds;
@@ -563,9 +608,19 @@ int nc_server_run(NcConfig *cfg, const char *root_arg, const char *host, int por
     }
 
     nc_close_socket(ls);
+    if (state) nc_plat_remove_file(state);
     nc_arena_free(&arena);
 #ifdef _WIN32
     WSACleanup();
 #endif
     return 0;
+}
+
+int nc_server_run(NcConfig *cfg, const char *root, const char *host, int port)
+{
+    NcServeOptions opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.host = host;
+    opts.port = port;
+    return nc_server_run_options(cfg, root, &opts);
 }

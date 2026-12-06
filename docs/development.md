@@ -18,9 +18,11 @@ src/
   from_md.c     Markdown -> NomenCode
   from_html.c   HTML -> NomenCode
   server.c      HTTP server and page rendering
+  open.c        opens a document in a browser and stops those servers
   json.c        JSON parser and writer
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock
+  win/          Windows GUI launcher for .nomen files
 ```
 
 Operating-system code lives in `platform.c`, with small marked path blocks in

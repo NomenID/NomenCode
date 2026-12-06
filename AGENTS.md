@@ -10,8 +10,9 @@ Windows, from a normal command prompt:
 build.bat
 ```
 
-The script finds Visual Studio through `vswhere`, so it does not depend on a
-specific installation directory.
+This writes `build\nomencode.exe` and the GUI launcher
+`build\nomencode-open.exe`. The script finds Visual Studio through `vswhere`, so
+it does not depend on a specific installation directory.
 
 Linux and macOS:
 

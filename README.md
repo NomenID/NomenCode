@@ -49,12 +49,13 @@ Windows, from a normal command prompt:
 build.bat
 ```
 
-This writes `build\nomencode.exe`. The script locates Visual Studio through
-`vswhere` and links `ws2_32.lib`.
+This writes `build\nomencode.exe` and the GUI launcher
+`build\nomencode-open.exe`. The script locates Visual Studio through `vswhere`.
 
 Windows releases also provide a setup executable that installs the program,
 documentation, examples, and license texts, plus a single-file portable
-executable.
+executable. The setup registers `.nomen` files with NomenCode through a small
+launcher, so double-clicking a document does not open a console window.
 
 Release binaries are published on <https://dl.caellab.com/file/nomencode/> and
 mirrored on <https://github.com/NomenID/NomenCode/releases>.
@@ -88,6 +89,8 @@ nomencode md <file>                  Convert NomenCode to Markdown
 nomencode from-md <file>             Convert Markdown to NomenCode
 nomencode from-html <file>           Convert HTML to NomenCode
 nomencode serve <dir>                Serve a directory over HTTP
+nomencode open <file>                Serve and open a document in a browser
+nomencode stop                       Stop servers started by open
 nomencode config [path]              Show the effective configuration
 nomencode init [dir]                 Write a starter nomencode.config.json
 nomencode help [command]             Show help for a command
@@ -103,8 +106,9 @@ Options:
 | `--quiet` | Hide warnings and success messages |
 | `--full` | Wrap rendered HTML in a complete page |
 | `-o`, `--out <path>` | Write output to a file (`-` means stdout) |
-| `--host <host>` | Bind address for `serve` |
-| `--port <port>` | Port for `serve` |
+| `--host <host>` | Bind address for `serve` and `open` |
+| `--port <port>` | Port for `serve` and `open` (default 32919) |
+| `--no-browser` | Print the page URL without opening a browser (`open`) |
 | `--force` | Overwrite files for `init` |
 
 Use `-` as the input file to read from standard input.
@@ -387,7 +391,7 @@ selected config file. Without any config file, the defaults are:
 | `templates.depth` | `16` |
 | `site.title` | `NomenCode` |
 | `serve.host` | `127.0.0.1` |
-| `serve.port` | `8080` |
+| `serve.port` | `32919` |
 | `serve.index` | `["index.nomen", "index.html"]` |
 
 A complete configuration:
@@ -409,7 +413,7 @@ A complete configuration:
   },
   "serve": {
     "host": "127.0.0.1",
-    "port": 8080,
+    "port": 32919,
     "index": ["index.nomen", "index.html"]
   }
 }
@@ -433,6 +437,15 @@ Command-line `--host` and `--port` override the `serve` section.
 - A page with `@redirect` returns `302`.
 
 The server is single-threaded and intended for local preview, not production.
+
+`nomencode open <file>` serves the file's directory, opens the page in the
+default browser, and uses port 32919. If that port is taken, it picks a free
+port and reports the new address. `nomencode stop` stops servers started by
+`open`.
+
+The Windows installer registers NomenCode for `.nomen` files, so double-clicking
+a file opens it without a console window. The Linux archives include a desktop
+entry and MIME type for the same behavior; see [Installation](docs/install.md).
 
 ## Conversions
 
@@ -467,9 +480,11 @@ src/
   from_md.c     Markdown -> NomenCode
   from_html.c   HTML -> NomenCode
   server.c      static file server and page rendering
+  open.c        opens a document in a browser and stops those servers
   json.c        JSON parser and writer
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock
+  win/          Windows GUI launcher for .nomen files
 examples/site/  runnable example with templates and modules
 assets/brand/   icon source (SVG, PNG, ICO)
 installer/      Inno Setup script for the Windows installer

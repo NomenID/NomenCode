@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
 #ifndef AppVersion
-  #define AppVersion "2.0"
+  #define AppVersion "2.1"
 #endif
 
 #define AppName "NomenCode"
@@ -29,6 +29,7 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ChangesEnvironment=yes
+ChangesAssociations=yes
 LicenseFile=..\LICENSE
 SetupIconFile=..\assets\brand\nomencode.ico
 UninstallDisplayName={#AppName}
@@ -39,11 +40,18 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "..\build\Release\nomencode.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\Release\nomencode-open.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSES\*"; DestDir: "{app}\LICENSES"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\examples\*"; DestDir: "{app}\examples"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.nomen"; ValueType: string; ValueName: ""; ValueData: "NomenCode.Document"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\NomenCode.Document"; ValueType: string; ValueName: ""; ValueData: "NomenCode document"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\NomenCode.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\nomencode.exe,0"
+Root: HKCU; Subkey: "Software\Classes\NomenCode.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\nomencode-open.exe"" ""%1"""
 
 [Run]
 Filename: "{#AppURL}"; Description: "Open the NomenCode documentation"; Flags: postinstall shellexec nowait

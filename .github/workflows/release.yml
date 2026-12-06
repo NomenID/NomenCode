@@ -36,6 +36,7 @@ jobs:
             suffix="macos-universal"
           else
             suffix="linux-x86_64"
+            cp packaging/linux/nomencode.desktop packaging/linux/nomencode-mime.xml "dist/${name}/"
           fi
           tar -C dist -czf "dist/${name}-${suffix}.tar.gz" "${name}"
       - name: Package (Windows)

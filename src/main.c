@@ -5,6 +5,7 @@
 #include "render.h"
 #include "convert.h"
 #include "server.h"
+#include "open.h"
 #include "platform.h"
 
 #include <stdio.h>
@@ -17,7 +18,7 @@
 #include <fcntl.h>
 #endif
 
-#define NC_VERSION "2.0"
+#define NC_VERSION "2.1"
 
 typedef struct Options {
     const char *config;
@@ -31,6 +32,7 @@ typedef struct Options {
     int force;
     int safe;
     int allow_modules;
+    int no_browser;
 } Options;
 
 static void usage(FILE *f)
@@ -47,6 +49,8 @@ static void usage(FILE *f)
         "  nomencode from-md <file>             Convert Markdown to NomenCode\n"
         "  nomencode from-html <file>           Convert HTML to NomenCode\n"
         "  nomencode serve <dir>                Serve a directory over HTTP\n"
+        "  nomencode open <file>                Serve and open a document in a browser\n"
+        "  nomencode stop                       Stop servers started by open\n"
         "  nomencode config [path]              Show the effective configuration\n"
         "  nomencode init [dir]                 Write a starter nomencode.config.json\n"
         "  nomencode help [command]             Show help for a command\n"
@@ -59,7 +63,8 @@ static void usage(FILE *f)
         "  --full            Wrap rendered HTML in a complete page\n"
         "  -o, --out <path>  Write output to a file (- for stdout)\n"
         "  --host <host>     Bind address for serve (default 127.0.0.1)\n"
-        "  --port <port>     Port for serve (default 8080)\n"
+        "  --port <port>     Port for serve and open (default 32919)\n"
+        "  --no-browser      Print the page URL without opening a browser\n"
         "  --force           Overwrite files for init\n"
         "  --safe            Ignore config files and disable templates and modules\n"
         "  --allow-modules   Run modules configured in the config file\n"
@@ -131,6 +136,22 @@ static int command_usage(FILE *f, const char *cmd)
             "\n"
             "Serve a directory over HTTP. .nomen files are rendered; other files are\n"
             "served unchanged. The defaults come from the serve section of the config.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "open")) {
+        fputs(
+            "Usage: nomencode open <file> [--host <host>] [--port <port>] [--no-browser]\n"
+            "\n"
+            "Serve the file's directory and open the page in the default browser.\n"
+            "If the port is busy, a free port is used and reported. The default port\n"
+            "is 32919. Use --no-browser to print the page URL instead.\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "stop")) {
+        fputs(
+            "Usage: nomencode stop\n"
+            "\n"
+            "Stop servers started by nomencode open.\n\n", f);
         return 1;
     }
     if (nc_strieq(cmd, "config")) {
@@ -552,6 +573,23 @@ static int cmd_serve(const char *dir, const Options *opts)
     return rc;
 }
 
+static int cmd_open(const char *path, const Options *opts)
+{
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, path, &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+    const char *host = opts->host ? opts->host : cfg->host;
+    int port = opts->port > 0 ? opts->port : cfg->port;
+    int rc = nc_open_run(cfg, path, host, port, !opts->no_browser);
+    nc_arena_free(&arena);
+    return rc;
+}
+
 static int cmd_config(const char *path, const Options *opts)
 {
     NcArena arena;
@@ -630,7 +668,7 @@ static int cmd_init(const char *dir, const Options *opts)
         "  \"modules\": {},\n"
         "  \"serve\": {\n"
         "    \"host\": \"127.0.0.1\",\n"
-        "    \"port\": 8080,\n"
+        "    \"port\": 32919,\n"
         "    \"index\": [\"index.nomen\", \"index.html\"]\n"
         "  }\n"
         "}\n";
@@ -712,6 +750,8 @@ static int nc_main(int argc, char **argv)
             opts.allow_modules = 1;
         } else if (nc_streq(arg, "--links")) {
             if (i + 1 < argc) opts.links = argv[++i];
+        } else if (nc_streq(arg, "--no-browser")) {
+            opts.no_browser = 1;
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "nomencode: unknown option %s\n", arg);
             free(pos);
@@ -749,6 +789,12 @@ static int nc_main(int argc, char **argv)
     } else if (nc_strieq(cmd, "serve")) {
         if (pos_count != 1) fputs("nomencode: serve needs one directory\n", stderr);
         else rc = cmd_serve(pos[0], &opts);
+    } else if (nc_strieq(cmd, "open")) {
+        if (pos_count != 1) fputs("nomencode: open needs one file\n", stderr);
+        else rc = cmd_open(pos[0], &opts);
+    } else if (nc_strieq(cmd, "stop")) {
+        if (pos_count != 0) fputs("nomencode: stop takes no arguments\n", stderr);
+        else rc = nc_open_stop();
     } else if (nc_strieq(cmd, "config")) {
         if (pos_count > 1) fputs("nomencode: config takes one optional path\n", stderr);
         else rc = cmd_config(pos_count == 1 ? pos[0] : ".", &opts);

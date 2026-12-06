@@ -51,7 +51,7 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir)
     cfg->index_files[0] = nc_arena_strdup(a, "index.nomen");
     cfg->index_files[1] = nc_arena_strdup(a, "index.html");
     cfg->host = nc_arena_strdup(a, "127.0.0.1");
-    cfg->port = 8080;
+    cfg->port = 32919;
     return cfg;
 }
 

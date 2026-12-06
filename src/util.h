@@ -50,6 +50,7 @@ int nc_startswith_ci(const char *s, const char *prefix);
 int nc_endswith(const char *s, const char *suffix);
 int nc_endswith_ci(const char *s, const char *suffix);
 
+void nc_url_path_encode(NcBuf *b, const char *s);
 char *nc_join_path(NcArena *a, const char *dir, const char *name);
 char *nc_dirname(NcArena *a, const char *path);
 const char *nc_basename(const char *path);

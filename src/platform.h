@@ -15,6 +15,14 @@ int nc_plat_run(const char *cwd, char *const argv[], const char *input, size_t i
                 int timeout_ms, char **out, size_t *out_len, char **err);
 unsigned long nc_plat_now_ms(void);
 char *nc_plat_getenv(const char *name);
+int nc_plat_make_dirs(const char *path);
+int nc_plat_remove_file(const char *path);
+int nc_plat_has_console(void);
+void nc_plat_notify(const char *text);
+int nc_plat_open_url(const char *url);
+long nc_plat_pid(void);
+int nc_plat_is_nomencode(long pid);
+int nc_plat_terminate(long pid);
 
 #ifdef _WIN32
 wchar_t *nc_utf8_to_wide(const char *s);

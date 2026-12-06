@@ -369,6 +369,23 @@ char *nc_path_norm(NcArena *a, const char *path)
     return result;
 }
 
+void nc_url_path_encode(NcBuf *b, const char *s)
+{
+    static const char *hex = "0123456789ABCDEF";
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        unsigned char c = *p;
+        if (nc_is_alnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/') {
+            nc_buf_putc(b, (char)c);
+        } else {
+            nc_buf_putc(b, '%');
+            nc_buf_putc(b, hex[c >> 4]);
+            nc_buf_putc(b, hex[c & 15]);
+        }
+        p++;
+    }
+}
+
 char *nc_join_path(NcArena *a, const char *dir, const char *name)
 {
     if (!dir || !dir[0]) return nc_path_norm(a, name);

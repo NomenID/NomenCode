@@ -49,7 +49,7 @@ selected config file. This applies to global configs too: a config at
 | `templates.depth` | `16` |
 | `site.title` | `NomenCode` |
 | `serve.host` | `127.0.0.1` |
-| `serve.port` | `8080` |
+| `serve.port` | `32919` |
 | `serve.index` | `["index.nomen", "index.html"]` |
 
 ## Complete example
@@ -71,7 +71,7 @@ selected config file. This applies to global configs too: a config at
   },
   "serve": {
     "host": "127.0.0.1",
-    "port": 8080,
+    "port": 32919,
     "index": ["index.nomen", "index.html"]
   }
 }

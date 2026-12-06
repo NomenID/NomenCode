@@ -392,10 +392,125 @@ def test_server():
             proc.kill()
 
 
+def wait_for_state(state_dir):
+    for _ in range(100):
+        files = sorted(state_dir.glob("server-*.json"))
+        if files:
+            try:
+                return files[0], json.loads(files[0].read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        time.sleep(0.05)
+    return None, None
+
+
+def start_open(page, state_dir, port):
+    env = os.environ.copy()
+    env["NOMENCODE_STATE_DIR"] = str(state_dir)
+    return subprocess.Popen(
+        [str(BIN), "open", str(page), "--port", str(port), "--no-browser"],
+        cwd=str(page.parent),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+
+
+def stop_open(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def test_open_help():
+    proc = run(["help", "open"], check=True)
+    assert "Usage: nomencode open" in proc.stdout
+    proc = run(["open", "--help"], check=True)
+    assert "Usage: nomencode open" in proc.stdout
+
+
+def test_open_page():
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "site"
+        site.mkdir()
+        page = site / "page.nomen"
+        page.write_text(":: Opened page\n", encoding="utf-8")
+        state = Path(tmp) / "state"
+        port = free_port()
+        proc = start_open(page, state, port)
+        try:
+            state_file, info = wait_for_state(state)
+            assert state_file, "state file was not written"
+            actual = info["port"]
+            status, body = fetch(f"http://127.0.0.1:{actual}/page.nomen")
+            assert status == 200 and "<h2>Opened page</h2>" in body
+        finally:
+            stop_open(proc)
+
+
+def test_open_busy_port():
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "site"
+        site.mkdir()
+        page = site / "page.nomen"
+        page.write_text(":: Fallback page\n", encoding="utf-8")
+        state = Path(tmp) / "state"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen(1)
+            port = busy.getsockname()[1]
+            proc = start_open(page, state, port)
+            try:
+                state_file, info = wait_for_state(state)
+                assert state_file, "state file was not written"
+                actual = info["port"]
+                assert actual != port, "open used the busy port"
+                status, body = fetch(f"http://127.0.0.1:{actual}/page.nomen")
+                assert status == 200 and "<h2>Fallback page</h2>" in body
+            finally:
+                stop_open(proc)
+
+
+def test_open_stop():
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "site"
+        site.mkdir()
+        page = site / "page.nomen"
+        page.write_text(":: Stop page\n", encoding="utf-8")
+        state = Path(tmp) / "state"
+        env = os.environ.copy()
+        env["NOMENCODE_STATE_DIR"] = str(state)
+        port = free_port()
+        proc = start_open(page, state, port)
+        try:
+            state_file, info = wait_for_state(state)
+            assert state_file, "state file was not written"
+            actual = info["port"]
+            status, _ = fetch(f"http://127.0.0.1:{actual}/page.nomen")
+            assert status == 200
+            stopped = run(["stop"], env=env, check=True)
+            assert f"stopped server {info['pid']}" in stopped.stdout
+            proc.wait(timeout=5)
+            answered = True
+            try:
+                fetch(f"http://127.0.0.1:{actual}/page.nomen")
+            except Exception:
+                answered = False
+            assert not answered, "server is still answering after stop"
+        finally:
+            if proc.poll() is None:
+                stop_open(proc)
+
+
 def test_init():
     with tempfile.TemporaryDirectory() as tmp:
         proc = run(["init", tmp], check=True)
-        assert (Path(tmp) / "nomencode.config.json").exists()
+        config_path = Path(tmp) / "nomencode.config.json"
+        assert config_path.exists()
+        assert json.loads(config_path.read_text(encoding="utf-8"))["serve"]["port"] == 32919
         second = run(["init", tmp])
         assert second.returncode == 1
         assert "already exists" in second.stderr
@@ -424,6 +539,10 @@ def main():
         ("redirect and output file", test_redirect_and_output_file),
         ("user global config", test_user_global_config),
         ("http server", test_server),
+        ("open help", test_open_help),
+        ("open page", test_open_page),
+        ("open busy port", test_open_busy_port),
+        ("open stop", test_open_stop),
         ("init config", test_init),
     ]
     for name, fn in tests:

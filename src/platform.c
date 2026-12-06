@@ -11,6 +11,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
 #include <io.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -122,6 +123,112 @@ char *nc_plat_getenv(const char *name)
     free(wname);
     if (!value) return NULL;
     return nc_wide_to_utf8(value);
+}
+
+int nc_plat_make_dirs(const char *path)
+{
+    wchar_t *w = nc_utf8_to_wide(path);
+    if (!w) return -1;
+    size_t n = wcslen(w);
+    int rc = 0;
+    size_t i;
+    for (i = 1; i < n; i++) {
+        if (w[i] != L'/' && w[i] != L'\\') continue;
+        if (i == 2 && w[1] == L':') continue;
+        wchar_t save = w[i];
+        w[i] = L'\0';
+        if (!CreateDirectoryW(w, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) rc = -1;
+        w[i] = save;
+        if (rc != 0) break;
+    }
+    if (rc == 0 && !CreateDirectoryW(w, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) rc = -1;
+    free(w);
+    return rc;
+}
+
+int nc_plat_remove_file(const char *path)
+{
+    wchar_t *w = nc_utf8_to_wide(path);
+    if (!w) return -1;
+    int rc = _wremove(w);
+    free(w);
+    return rc;
+}
+
+int nc_plat_has_console(void)
+{
+    return GetConsoleWindow() != NULL;
+}
+
+void nc_plat_notify(const char *text)
+{
+    if (nc_plat_has_console()) {
+        fprintf(stderr, "%s\n", text);
+        fflush(stderr);
+        return;
+    }
+    HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
+    if (h && h != INVALID_HANDLE_VALUE) {
+        DWORD type = GetFileType(h);
+        if (type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK) {
+            fprintf(stderr, "%s\n", text);
+            fflush(stderr);
+            return;
+        }
+    }
+    wchar_t *w = nc_utf8_to_wide(text);
+    if (w) {
+        MessageBoxW(NULL, w, L"NomenCode", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+        free(w);
+    }
+}
+
+int nc_plat_open_url(const char *url)
+{
+    wchar_t *w = nc_utf8_to_wide(url);
+    if (!w) return -1;
+    HINSTANCE rc = ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+    free(w);
+    return (INT_PTR)rc > 32 ? 0 : -1;
+}
+
+long nc_plat_pid(void)
+{
+    return (long)GetCurrentProcessId();
+}
+
+int nc_plat_is_nomencode(long pid)
+{
+    if (pid <= 0) return 0;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+    if (!h) return GetLastError() == ERROR_INVALID_PARAMETER ? 0 : -1;
+    wchar_t path[32768];
+    DWORD size = (DWORD)(sizeof(path) / sizeof(path[0]));
+    int ok = QueryFullProcessImageNameW(h, 0, path, &size);
+    CloseHandle(h);
+    if (!ok) return -1;
+    wchar_t *slash = wcsrchr(path, L'\\');
+    const wchar_t *base = slash ? slash + 1 : path;
+    return _wcsicmp(base, L"nomencode.exe") == 0 ? 1 : 0;
+}
+
+int nc_plat_terminate(long pid)
+{
+    if (pid <= 0) return 1;
+    HANDLE h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
+                           FALSE, (DWORD)pid);
+    if (!h) {
+        return GetLastError() == ERROR_INVALID_PARAMETER ? 1 : -1;
+    }
+    DWORD code = 0;
+    if (!GetExitCodeProcess(h, &code) || code != STILL_ACTIVE) {
+        CloseHandle(h);
+        return 1;
+    }
+    BOOL ok = TerminateProcess(h, 0);
+    WaitForSingleObject(h, 2000);
+    CloseHandle(h);
+    return ok ? 0 : -1;
 }
 
 static void append_quoted_arg(NcBuf *b, const char *arg)
@@ -357,6 +464,9 @@ int nc_plat_run(const char *cwd, char *const argv[], const char *input, size_t i
 #include <signal.h>
 #include <fcntl.h>
 #include <poll.h>
+#if defined(__APPLE__)
+#include <libproc.h>
+#endif
 
 FILE *nc_plat_fopen(const char *path, const char *mode)
 {
@@ -413,6 +523,100 @@ char *nc_plat_getenv(const char *name)
 {
     const char *value = getenv(name);
     return value ? nc_xstrdup(value) : NULL;
+}
+
+int nc_plat_make_dirs(const char *path)
+{
+    char buf[4096];
+    size_t n = strlen(path);
+    if (n == 0 || n >= sizeof(buf)) return -1;
+    memcpy(buf, path, n + 1);
+    if (n > 1 && buf[n - 1] == '/') buf[--n] = '\0';
+    char *p;
+    for (p = buf + 1; *p; p++) {
+        if (*p != '/') continue;
+        *p = '\0';
+        if (mkdir(buf, 0700) != 0 && errno != EEXIST) return -1;
+        *p = '/';
+    }
+    if (mkdir(buf, 0700) != 0 && errno != EEXIST) return -1;
+    return 0;
+}
+
+int nc_plat_remove_file(const char *path)
+{
+    return remove(path);
+}
+
+int nc_plat_has_console(void)
+{
+    return isatty(2);
+}
+
+void nc_plat_notify(const char *text)
+{
+    fprintf(stderr, "%s\n", text);
+    fflush(stderr);
+}
+
+int nc_plat_open_url(const char *url)
+{
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        pid_t child = fork();
+        if (child == 0) {
+#if defined(__APPLE__)
+            execlp("open", "open", url, (char *)NULL);
+#else
+            execlp("xdg-open", "xdg-open", url, (char *)NULL);
+            execlp("sensible-browser", "sensible-browser", url, (char *)NULL);
+#endif
+            _exit(127);
+        }
+        _exit(child < 0 ? 1 : 0);
+    }
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) return -1;
+    return status == 0 ? 0 : -1;
+}
+
+long nc_plat_pid(void)
+{
+    return (long)getpid();
+}
+
+int nc_plat_is_nomencode(long pid)
+{
+    if (pid <= 0) return 0;
+#if defined(__APPLE__)
+    char path[PROC_PIDPATHINFO_MAXSIZE];
+    int n = proc_pidpath((pid_t)pid, path, sizeof(path));
+    if (n <= 0) return 0;
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    return strcmp(base, "nomencode") == 0 ? 1 : 0;
+#elif defined(__linux__)
+    char link[64];
+    char target[4096];
+    snprintf(link, sizeof(link), "/proc/%ld/exe", pid);
+    ssize_t n = readlink(link, target, sizeof(target) - 1);
+    if (n <= 0) return 0;
+    target[n] = '\0';
+    const char *base = strrchr(target, '/');
+    base = base ? base + 1 : target;
+    return strcmp(base, "nomencode") == 0 ? 1 : 0;
+#else
+    (void)pid;
+    return -1;
+#endif
+}
+
+int nc_plat_terminate(long pid)
+{
+    if (pid <= 0) return 1;
+    if (kill((pid_t)pid, 0) != 0) return errno == ESRCH ? 1 : -1;
+    return kill((pid_t)pid, SIGTERM) == 0 ? 0 : -1;
 }
 
 int nc_plat_run(const char *cwd, char *const argv[], const char *input, size_t input_len,

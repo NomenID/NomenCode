@@ -20,8 +20,9 @@ nomencode <command> --help
 | `--quiet` | Hide warnings and success messages |
 | `--full` | Wrap rendered HTML in a complete page |
 | `-o`, `--out <path>` | Write output to a file (`-` means stdout) |
-| `--host <host>` | Bind address for `serve` |
-| `--port <port>` | Port for `serve` |
+| `--host <host>` | Bind address for `serve` and `open` |
+| `--port <port>` | Port for `serve` and `open` (default 32919) |
+| `--no-browser` | Print the page URL without opening a browser (`open`) |
 | `--force` | Overwrite files for `init` |
 
 Use `-` as the input file to read from standard input.
@@ -108,6 +109,24 @@ nomencode serve <dir> [--host <host>] [--port <port>]
 Serves a directory over HTTP. `.nomen` files are rendered, other files are sent
 unchanged. The defaults come from the `serve` section of the configuration.
 See [Server](server.md).
+
+## open
+
+```
+nomencode open <file> [--host <host>] [--port <port>] [--no-browser]
+```
+
+Serves the file's directory and opens the page in the default browser. The
+default port is 32919; when it is in use, the server picks a free port and
+reports the new address. `--no-browser` prints the page URL instead.
+
+## stop
+
+```
+nomencode stop
+```
+
+Stops servers started by `open`.
 
 ## config
 
