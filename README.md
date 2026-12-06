@@ -174,6 +174,10 @@ center). Cell text uses the normal inline syntax, and a literal `|` is written
 block; the command-line renderer escapes it unless `--allow-html` is given for
 trusted local files.
 
+The standalone parser recognizes `::html` only. Nomen's PHP integration also
+accepts bare block-level tags and inline tags in page bodies and templates, and
+filters them through the same allowlist.
+
 ```text
 ::html
 <div class="infobox">

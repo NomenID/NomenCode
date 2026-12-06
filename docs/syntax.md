@@ -79,6 +79,10 @@ split the cell; a literal pipe is written `\|`.
 borders, spacing, size, and alignment. The command-line renderer escapes this
 block unless `--allow-html` is given for a trusted local file.
 
+The standalone parser recognizes `::html` only. Nomen's PHP integration also
+accepts bare block-level tags and inline tags in page bodies and templates, and
+filters them through the same allowlist.
+
 ## Inline
 
 | Form | Result |
