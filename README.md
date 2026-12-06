@@ -168,15 +168,15 @@ center). Cell text uses the normal inline syntax, and a literal `|` is written
 ::end
 ```
 
-`::html` passes a block of HTML through a tag and attribute allowlist. `script`,
-`style`, iframes, form controls, SVG, MathML, event attributes, and
-`javascript:` / `data:` URLs are removed. The PHP renderer always filters this
-block; the command-line renderer escapes it unless `--allow-html` is given for
-trusted local files.
+Common HTML can be written directly. A block-level tag alone on a line starts an
+HTML block and ends at the next blank line; `pre` ends at `</pre>` and comments
+end at `-->`. Inline tags stay inside normal text. `::html` ... `::end` is the
+explicit form for blocks that contain blank lines.
 
-The standalone parser recognizes `::html` only. Nomen's PHP integration also
-accepts bare block-level tags and inline tags in page bodies and templates, and
-filters them through the same allowlist.
+Both forms pass through a tag and attribute allowlist. `script`, `style`,
+iframes, form controls, SVG, MathML, event attributes, and `javascript:` /
+`data:` URLs are removed. `--allow-html` passes `::html` contents through
+unchanged for trusted local files.
 
 ```text
 ::html

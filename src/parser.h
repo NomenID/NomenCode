@@ -117,6 +117,7 @@ struct NcBlock {
     char *lang;
     char *code;
     char *html;
+    int html_safe;
     NcTableRow *rows;
     int row_count;
     int *align;

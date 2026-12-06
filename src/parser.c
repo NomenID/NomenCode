@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
 
 #include "parser.h"
+#include "html.h"
 #include "platform.h"
 
 #include <stdlib.h>
@@ -433,6 +434,9 @@ static NcInline *parse_inline(NcParser *p, int start_line, const char *s, size_t
     st.p = p;
     nc_buf_init(&st.text);
 
+    char html_stack[64][32];
+    int html_stack_len = 0;
+
     if (depth > 32) {
         NcInline *n = nc_inline_new(p, NC_INLINE_TEXT, start_line, 1);
         n->text = nc_arena_strndup(p->arena, s, len);
@@ -491,6 +495,58 @@ static NcInline *parse_inline(NcParser *p, int start_line, const char *s, size_t
                     continue;
                 }
             }
+        }
+
+        if (c == '<') {
+            NcBuf tag;
+            size_t consumed = 0;
+            int kind = 0;
+            int self = 0;
+            char name[64];
+            int result;
+
+            nc_buf_init(&tag);
+            result = nc_html_markup(s + i, len - i, &consumed, &tag, &kind,
+                                    name, sizeof(name), &self);
+            if (result == NC_HTML_ALLOWED) {
+                if (kind == 2) {
+                    if (html_stack_len > 0 &&
+                        strcmp(html_stack[html_stack_len - 1], name) == 0) {
+                        html_stack_len--;
+                    } else {
+                        nc_buf_free(&tag);
+                        add_text_bytes(&st, s + i, consumed, node_line, node_col);
+                        nc_utf8_advance(s + i, consumed, &line, &col);
+                        i += consumed;
+                        continue;
+                    }
+                } else if (kind == 1 && html_stack_len < 64) {
+                    strncpy(html_stack[html_stack_len], name, sizeof(html_stack[0]) - 1);
+                    html_stack[html_stack_len][sizeof(html_stack[0]) - 1] = '\0';
+                    html_stack_len++;
+                }
+                {
+                    NcInline *raw = nc_inline_new(p, NC_INLINE_RAW, node_line, node_col);
+                    raw->text = nc_arena_strndup(p->arena,
+                                                 tag.data ? tag.data : "", tag.len);
+                    push_inline(&st, raw);
+                }
+                nc_buf_free(&tag);
+                nc_utf8_advance(s + i, consumed, &line, &col);
+                i += consumed;
+                continue;
+            }
+            if (result == NC_HTML_DECLARATION) {
+                nc_buf_free(&tag);
+                nc_utf8_advance(s + i, consumed, &line, &col);
+                i += consumed;
+                continue;
+            }
+            nc_buf_free(&tag);
+            add_text_bytes(&st, s + i, 1, node_line, node_col);
+            nc_utf8_advance(s + i, 1, &line, &col);
+            i++;
+            continue;
         }
 
         if (c == '{' && i + 1 < len && s[i + 1] == '{') {
@@ -820,6 +876,22 @@ static NcInline *parse_inline(NcParser *p, int start_line, const char *s, size_t
     }
 
     flush_text(&st);
+    if (html_stack_len > 0) {
+        NcBuf close;
+        int k;
+        nc_buf_init(&close);
+        for (k = html_stack_len - 1; k >= 0; k--) {
+            nc_buf_puts(&close, "</");
+            nc_buf_puts(&close, html_stack[k]);
+            nc_buf_putc(&close, '>');
+        }
+        {
+            NcInline *raw = nc_inline_new(p, NC_INLINE_RAW, start_line, 1);
+            raw->text = nc_arena_strndup(p->arena, close.data ? close.data : "", close.len);
+            push_inline(&st, raw);
+        }
+        nc_buf_free(&close);
+    }
     nc_buf_free(&st.text);
     return st.head;
 }
@@ -931,6 +1003,32 @@ static int end_marker(const char *line)
     return *p == '\0';
 }
 
+static int pre_close(const char *line)
+{
+    const char *p = line;
+    while (*p) {
+        if (*p == '<' && p[1] == '/') {
+            const char *q = p + 2;
+            if (nc_startswith_ci(q, "pre")) {
+                q += 3;
+                while (*q == ' ' || *q == '\t') q++;
+                if (*q == '>') return 1;
+            }
+        }
+        p++;
+    }
+    return 0;
+}
+
+static int blank_line(const char *line)
+{
+    while (*line) {
+        if (!nc_is_space((unsigned char)*line)) return 0;
+        line++;
+    }
+    return 1;
+}
+
 static int directive_match(const char *line, const char **name, size_t *name_len, const char **rest)
 {
     const char *p = line;
@@ -977,6 +1075,11 @@ static int starts_block(NcParser *p, const char *line)
     if (code_match(line, &lang)) return 1;
     if (table_match(line)) return 1;
     if (html_match(line)) return 1;
+    {
+        char tag[64];
+        int mode;
+        if (nc_html_block(line, tag, sizeof(tag), &mode)) return 1;
+    }
     if (directive_match(line, &name, &name_len, &rest)) return 1;
     const NcModule *m;
     if (line_module_match(p, line, &m, &text)) return 1;
@@ -1270,9 +1373,63 @@ static void parse_html_block(NcParser *p, char **lines, int count, int *index,
         (*index)++;
     }
 
-    b->html = nc_arena_strdup(p->arena, raw.data ? raw.data : "");
+    if (p->cfg->allow_html) {
+        b->html = nc_arena_strdup(p->arena, raw.data ? raw.data : "");
+    } else {
+        b->html = nc_html_sanitize(p->arena, raw.data ? raw.data : "", raw.len);
+        b->html_safe = 1;
+    }
     nc_buf_free(&raw);
     append_block(head, tail, b);
+}
+
+static void parse_bare_html_block(NcParser *p, char **lines, int count, int *index,
+                                  int first_line, NcBlock **head, NcBlock **tail)
+{
+    char tag[64];
+    int mode = 0;
+    int start = *index;
+    NcBuf raw;
+
+    if (!nc_html_block(lines[start], tag, sizeof(tag), &mode)) return;
+
+    nc_buf_init(&raw);
+    if (mode == 3) {
+        nc_buf_puts(&raw, lines[start]);
+        (*index)++;
+    } else if (mode == 1) {
+        while (*index < count) {
+            int done;
+            nc_buf_puts(&raw, lines[*index]);
+            nc_buf_putc(&raw, '\n');
+            done = pre_close(lines[*index]);
+            (*index)++;
+            if (done) break;
+        }
+    } else if (mode == 2) {
+        while (*index < count) {
+            int done;
+            nc_buf_puts(&raw, lines[*index]);
+            nc_buf_putc(&raw, '\n');
+            done = strstr(lines[*index], "-->") != NULL;
+            (*index)++;
+            if (done) break;
+        }
+    } else {
+        while (*index < count && !blank_line(lines[*index])) {
+            nc_buf_puts(&raw, lines[*index]);
+            nc_buf_putc(&raw, '\n');
+            (*index)++;
+        }
+    }
+
+    {
+        NcBlock *b = nc_block_new(p, NC_BLOCK_HTML, first_line + start);
+        b->html = nc_html_sanitize(p->arena, raw.data ? raw.data : "", raw.len);
+        b->html_safe = 1;
+        append_block(head, tail, b);
+    }
+    nc_buf_free(&raw);
 }
 
 static void parse_blocks(NcParser *p, NcDoc *doc, char **lines, int count,
@@ -1399,6 +1556,15 @@ static void parse_blocks(NcParser *p, NcDoc *doc, char **lines, int count,
         if (html_match(line)) {
             parse_html_block(p, lines, count, &i, first_line, head, tail);
             continue;
+        }
+
+        {
+            char btag[64];
+            int bmode = 0;
+            if (nc_html_block(line, btag, sizeof(btag), &bmode)) {
+                parse_bare_html_block(p, lines, count, &i, first_line, head, tail);
+                continue;
+            }
         }
 
         const char *lang;

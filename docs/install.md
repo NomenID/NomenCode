@@ -18,14 +18,14 @@ Each release contains these files:
 Download from <https://dl.caellab.com/file/nomencode/>; the same files are mirrored on
 <https://github.com/NomenID/NomenCode/releases>.
 
-For version 2.1 the direct links are:
+For version 3.0 the direct links are:
 
 | System | Download |
 |---|---|
-| Windows installer | <https://dl.caellab.com/file/nomencode/nomencode-2.1-windows-x86_64-setup.exe> |
-| Windows portable | <https://dl.caellab.com/file/nomencode/nomencode-2.1-windows-x86_64.exe> |
-| Linux x86_64 | <https://dl.caellab.com/file/nomencode/nomencode-2.1-linux-x86_64.tar.gz> |
-| macOS universal | <https://dl.caellab.com/file/nomencode/nomencode-2.1-macos-universal.tar.gz> |
+| Windows installer | <https://dl.caellab.com/file/nomencode/nomencode-3.0-windows-x86_64-setup.exe> |
+| Windows portable | <https://dl.caellab.com/file/nomencode/nomencode-3.0-windows-x86_64.exe> |
+| Linux x86_64 | <https://dl.caellab.com/file/nomencode/nomencode-3.0-linux-x86_64.tar.gz> |
+| macOS universal | <https://dl.caellab.com/file/nomencode/nomencode-3.0-macos-universal.tar.gz> |
 
 The Windows installer places the program, README, license texts, examples, and
 documentation under the user's profile and adds the install directory to the

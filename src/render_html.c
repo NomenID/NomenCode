@@ -288,6 +288,17 @@ static void plain_inlines(NcInline *node, NcBuf *out)
         case NC_INLINE_BR:
             nc_buf_putc(out, ' ');
             break;
+        case NC_INLINE_RAW: {
+            const char *p = node->text;
+            int in_tag = 0;
+            while (p && *p) {
+                if (*p == '<') in_tag = 1;
+                else if (*p == '>') in_tag = 0;
+                else if (!in_tag) nc_buf_putc(out, *p);
+                p++;
+            }
+            break;
+        }
         case NC_INLINE_TEMPLATE:
         case NC_INLINE_MODULE:
             break;
@@ -457,7 +468,7 @@ static void render_block(HtmlCtx *ctx, NcBlock *b, NcBuf *out)
         break;
     case NC_BLOCK_HTML:
         if (b->html && b->html[0]) {
-            if (ctx->p->cfg->allow_html) {
+            if (b->html_safe || ctx->p->cfg->allow_html) {
                 nc_buf_puts(out, "<div class=\"nc-html\">");
                 nc_buf_puts(out, b->html);
                 nc_buf_puts(out, "</div>");

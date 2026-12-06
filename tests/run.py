@@ -166,11 +166,79 @@ def test_table():
 def test_html_block():
     src = '::html\n<div onclick="x"><script>alert(1)</script>ok</div>\n::end\n'
     proc = run(["render", "-"], stdin=src, check=True)
-    assert "<script" not in proc.stdout
-    assert "&lt;div" in proc.stdout
+    out = proc.stdout
+    assert '<div class="nc-html">' in out
+    assert "<div>ok</div>" in out
+    assert "onclick" not in out
+    assert "<script" not in out
 
     proc = run(["render", "--allow-html", "-"], stdin=src, check=True)
     assert "<script" in proc.stdout
+    assert 'onclick="x"' in proc.stdout
+
+
+def test_bare_html():
+    block = (
+        '<div class="box" onclick="x">\n'
+        '<strong>hi</strong>\n'
+        '<script>alert(1)</script>\n'
+        '</div>\n'
+        '\n'
+        'after\n'
+    )
+    out = run(["render", "-"], stdin=block, check=True).stdout
+    assert '<div class="nc-html"><div class="box">' in out
+    assert "<strong>hi</strong>" in out
+    assert "<p>after</p>" in out
+    assert "onclick" not in out
+    assert "<script" not in out
+    assert "alert(1)" not in out
+
+    inline = 'hello <span class="x">world</span> <script>alert(1)</script>\n'
+    out = run(["render", "-"], stdin=inline, check=True).stdout
+    assert '<span class="x">world</span>' in out
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in out
+
+    unclosed = 'hello <span class="x">world\n'
+    out = run(["render", "-"], stdin=unclosed, check=True).stdout
+    assert '<span class="x">world</span>' in out
+
+    details = "<details open><summary>More</summary><kbd>Ctrl</kbd></details>\n"
+    out = run(["render", "-"], stdin=details, check=True).stdout
+    assert "<details open><summary>More</summary><kbd>Ctrl</kbd></details>" in out
+
+    pre = "<pre>\na\n\nb\n</pre>\n\nx\n"
+    out = run(["render", "-"], stdin=pre, check=True).stdout
+    assert "<pre>" in out
+    assert "<p>x</p>" in out
+    assert "</pre></div>" in out
+
+    balanced = "<div>hello\n"
+    out = run(["render", "-"], stdin=balanced, check=True).stdout
+    assert "<div>hello" in out
+    assert "</div>" in out
+
+    comment = "<!-- note -->\n<div>x</div>\n"
+    out = run(["render", "-"], stdin=comment, check=True).stdout
+    assert "note" not in out
+    assert "<div>x</div>" in out
+
+
+def test_html_urls():
+    src = (
+        '<p><a href="javascript:alert(1)">a</a> '
+        '<a href="&#106;avascript:alert(1)">b</a> '
+        '<a href="//evil.test">c</a> '
+        '<a href="https://ok.test">d</a> '
+        '<img src="x" onerror="alert(1)" width="100"></p>\n'
+    )
+    out = run(["render", "-"], stdin=src, check=True).stdout
+    assert "javascript" not in out
+    assert "//evil" not in out
+    assert "onerror" not in out
+    assert 'href="https://ok.test" rel="noopener nofollow"' in out
+    assert 'src="x"' in out
+    assert 'loading="lazy"' in out
 
 
 def test_from_markdown():
@@ -561,6 +629,8 @@ def main():
         ("render example page", test_render_example),
         ("table", test_table),
         ("html block", test_html_block),
+        ("bare html", test_bare_html),
+        ("html urls", test_html_urls),
         ("ast json", test_ast),
         ("markdown output", test_markdown),
         ("markdown to NomenCode", test_from_markdown),

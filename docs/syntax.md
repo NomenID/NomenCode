@@ -63,25 +63,36 @@ split the cell; a literal pipe is written `\|`.
 
 ## HTML
 
-`::html` passes a block of HTML through an allowlist:
+Common HTML can be written directly. A block-level tag alone on a line starts an
+HTML block and ends at the next blank line; `pre` ends at `</pre>` and comments
+end at `-->`. Inline tags stay inside normal text.
+
+```text
+<div class="infobox">
+<h3>Infobox</h3>
+<p>Common structure tags and attributes are kept.</p>
+</div>
+
+Text with <kbd>Ctrl</kbd> and <a href="/about">a link</a>.
+```
+
+`::html` is the explicit form for blocks that contain blank lines:
 
 ```text
 ::html
 <div class="infobox">
 <h3>Infobox</h3>
+
 <p>Common structure tags and attributes are kept.</p>
 </div>
 ::end
 ```
 
-`script`, `style`, iframes, form controls, SVG, MathML, event attributes, and
-`javascript:` / `data:` URLs are removed. Inline styles are limited to colors,
-borders, spacing, size, and alignment. The command-line renderer escapes this
-block unless `--allow-html` is given for a trusted local file.
-
-The standalone parser recognizes `::html` only. Nomen's PHP integration also
-accepts bare block-level tags and inline tags in page bodies and templates, and
-filters them through the same allowlist.
+Both forms pass through the same allowlist. `script`, `style`, iframes, form
+controls, SVG, MathML, event attributes, and `javascript:` / `data:` URLs are
+removed. Inline styles are limited to colors, borders, spacing, size, and
+alignment. `--allow-html` passes `::html` contents through unchanged for a
+trusted local file.
 
 ## Inline
 

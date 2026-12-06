@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
 cmake_minimum_required(VERSION 3.16)
-project(NomenCode VERSION 2.1 LANGUAGES C)
+project(NomenCode VERSION 3.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -11,6 +11,7 @@ add_executable(nomencode
     src/config.c
     src/from_html.c
     src/from_md.c
+    src/html.c
     src/json.c
     src/main.c
     src/open.c
