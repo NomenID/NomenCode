@@ -16,6 +16,7 @@ typedef enum NcBusyPolicy {
 typedef struct NcServeOptions {
     const char *host;
     int port;
+    int workers;
     NcBusyPolicy busy;
     int quiet;
     const char *page;

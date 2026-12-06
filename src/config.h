@@ -60,6 +60,7 @@ typedef struct NcConfig {
     int index_count;
     char *host;
     int port;
+    int serve_workers;
     int serve_static;
     int serve_list;
     char **static_exts;
@@ -79,6 +80,7 @@ const NcModule *nc_module_find(const NcConfig *cfg, const char *name);
 int nc_module_allows(const NcModule *m, const char *s, size_t len);
 int nc_link_lookup(const NcConfig *cfg, const char *target, const char **to);
 int nc_config_load_links(NcConfig *cfg, const char *path, char **err);
+int nc_config_links_json(NcConfig *cfg, const NcJson *root, char **err);
 
 int nc_template_find(NcConfig *cfg, const char *name, char **path_out, int *is_html);
 int nc_is_template_path(NcConfig *cfg, const char *path);

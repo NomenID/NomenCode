@@ -20,7 +20,9 @@ nomencode <command> --help
 | {code}--allow-html{/code} | Pass {code}::html{/code} blocks through without filtering (trusted files only) |
 | {code}-o{/code}, {code}--out <path>{/code} | Write output to a file ({code}-{/code} means stdout) |
 | {code}--host <host>{/code} | Bind address for {code}serve{/code} and {code}open{/code} |
-| {code}--port <port>{/code} | Port for {code}serve{/code} and {code}open{/code} (default 32919) |
+| {code}--port <port>{/code} | Port for {code}serve{/code}, {code}open{/code}, and {code}daemon{/code} (default 32919) |
+| {code}--socket <path>{/code} | Unix domain socket for {code}daemon{/code} |
+| {code}--workers <n>{/code} | Requests handled at the same time by {code}serve{/code} and {code}daemon{/code} (default 4) |
 | {code}--no-browser{/code} | Print the page URL without opening a browser ({code}open{/code}) |
 | {code}--another{/code} | Keep a running server and use a free port |
 | {code}--restart{/code} | Stop the server on the port, then start this one |
@@ -114,7 +116,7 @@ elements are unwrapped.
 :: serve
 
 ::code
-nomencode serve <dir> [--host <host>] [--port <port>]
+nomencode serve <dir> [--host <host>] [--port <port>] [--workers <n>]
                 [--another | --restart] [--static allow|deny]
                 [--static-ext <.ext,...>] [--list on|off]
                 [--deny-status <n>] [--deny-body <text>]
@@ -124,8 +126,23 @@ Serves a directory over HTTP. {code}.nomen{/code} files are rendered; other file
 the static policy. The defaults come from the {code}serve{/code} section of the
 configuration. See <a href="server">Server</a>.
 
+{code}--workers{/code} sets how many requests are handled at the same time (default 4,
+maximum 64). A slow or stalled client no longer holds up every other request.
+
 When the port is taken by another NomenCode server, the command prints
 {code}--another{/code}, {code}--restart{/code}, and {code}--port{/code} and exits with code {code}3{/code}.
+
+:: daemon
+
+::code
+nomencode daemon [dir] --socket <path> [--workers <n>]
+nomencode daemon [dir] --port <port> [--host <host>] [--workers <n>]
+::end
+
+Runs the render daemon. It keeps the parser warm and answers small binary
+frames from other programs, so one render costs a socket round trip instead
+of a process launch. {code}--socket{/code} is a Unix domain socket; on Windows use
+{code}--port{/code} on the loopback interface. See <a href="server">Server</a>.
 
 :: open
 

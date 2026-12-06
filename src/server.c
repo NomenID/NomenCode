@@ -5,35 +5,13 @@
 #include "render.h"
 #include "platform.h"
 #include "state.h"
+#include "net.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <signal.h>
 #include <time.h>
-
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#pragma comment(lib, "ws2_32.lib")
-typedef SOCKET nc_socket;
-#define NC_INVALID INVALID_SOCKET
-#define nc_close_socket closesocket
-#else
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <sys/select.h>
-#include <sys/time.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <unistd.h>
-#include <netdb.h>
-#include <errno.h>
-typedef int nc_socket;
-#define NC_INVALID (-1)
-#define nc_close_socket close
-#endif
 
 static const char FAVICON_LINK[] =
     "<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml;base64,"
@@ -50,13 +28,7 @@ static void on_signal(int sig)
 
 static int send_all(nc_socket s, const char *data, size_t len)
 {
-    size_t off = 0;
-    while (off < len) {
-        int n = (int)send(s, data + off, (int)(len - off), 0);
-        if (n <= 0) return -1;
-        off += (size_t)n;
-    }
-    return 0;
+    return nc_net_send_all(s, data, len);
 }
 
 static void send_response(nc_socket s, int status, const char *reason, const char *type,
@@ -542,44 +514,7 @@ static void handle_request(nc_socket s, NcConfig *cfg, const char *root, const c
 
 static nc_socket bind_listener(const char *host, int port, int *actual)
 {
-    char port_str[16];
-    snprintf(port_str, sizeof(port_str), "%d", port);
-
-    struct addrinfo hints;
-    struct addrinfo *res = NULL;
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-    if (getaddrinfo(host, port_str, &hints, &res) != 0 || !res) return NC_INVALID;
-
-    nc_socket ls = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (ls == NC_INVALID) {
-        freeaddrinfo(res);
-        return NC_INVALID;
-    }
-#ifdef _WIN32
-    int exclusive = 1;
-    setsockopt(ls, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof(exclusive));
-#else
-    int yes = 1;
-    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
-#endif
-    if (bind(ls, res->ai_addr, (int)res->ai_addrlen) != 0 || listen(ls, 32) != 0) {
-        nc_close_socket(ls);
-        freeaddrinfo(res);
-        return NC_INVALID;
-    }
-    freeaddrinfo(res);
-
-    *actual = port;
-    struct sockaddr_in bound;
-    memset(&bound, 0, sizeof(bound));
-    socklen_t blen = (socklen_t)sizeof(bound);
-    if (getsockname(ls, (struct sockaddr *)&bound, &blen) == 0) {
-        *actual = ntohs(bound.sin_port);
-    }
-    return ls;
+    return nc_net_listen_tcp(host, port, actual);
 }
 
 static const char *browse_host(const char *host)
@@ -591,15 +526,48 @@ static const char *browse_host(const char *host)
     return host;
 }
 
+typedef struct ServeWorker {
+    nc_socket ls;
+    NcConfig *cfg;
+    const char *root;
+    const char *base_url;
+} ServeWorker;
+
+static void *serve_worker(void *raw)
+{
+    ServeWorker *w = (ServeWorker *)raw;
+    while (!g_stop) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(w->ls, &rfds);
+        struct timeval tv;
+        tv.tv_sec = 0;
+        tv.tv_usec = 500000;
+        int sel = select((int)(w->ls + 1), &rfds, NULL, NULL, &tv);
+        if (sel <= 0) continue;
+
+        struct sockaddr_in peer;
+        socklen_t plen = (socklen_t)sizeof(peer);
+        nc_socket cs = accept(w->ls, (struct sockaddr *)&peer, &plen);
+        if (cs == NC_INVALID) continue;
+
+        /* A worker may lose the race to another worker; keep the client blocking. */
+        nc_net_set_nonblocking(cs, 0);
+        nc_net_set_timeout_ms(cs, 10000);
+        nc_net_set_nodelay(cs);
+        handle_request(cs, w->cfg, w->root, w->base_url);
+        nc_close_socket(cs);
+    }
+    return NULL;
+}
+
 int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOptions *opts)
 {
-#ifdef _WIN32
-    WSADATA wsa;
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-        fputs("nomencode: cannot initialize winsock\n", stderr);
+    if (nc_net_global_init() != 0) {
+        fputs("nomencode: cannot initialize the network stack\n", stderr);
         return 1;
     }
-#else
+#ifndef _WIN32
     signal(SIGPIPE, SIG_IGN);
 #endif
     signal(SIGINT, on_signal);
@@ -672,9 +640,7 @@ int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOpti
             }
         }
         nc_arena_free(&arena);
-#ifdef _WIN32
-        WSACleanup();
-#endif
+        nc_net_global_cleanup();
         return NC_SERVER_BUSY;
     }
 
@@ -726,38 +692,21 @@ int nc_server_run_options(NcConfig *cfg, const char *root_arg, const NcServeOpti
 
     char *base_url = nc_arena_printf(&arena, "http://%s:%d", shown_host, actual);
 
-    while (!g_stop) {
-        fd_set rfds;
-        FD_ZERO(&rfds);
-        FD_SET(ls, &rfds);
-        struct timeval tv;
-        tv.tv_sec = 0;
-        tv.tv_usec = 500000;
-        int sel = select((int)(ls + 1), &rfds, NULL, NULL, &tv);
-        if (sel <= 0) continue;
-        struct sockaddr_in peer;
-        socklen_t plen = (socklen_t)sizeof(peer);
-        nc_socket cs = accept(ls, (struct sockaddr *)&peer, &plen);
-        if (cs == NC_INVALID) continue;
-#ifdef _WIN32
-        DWORD timeout = 10000;
-        setsockopt(cs, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof(timeout));
-#else
-        struct timeval rtv;
-        rtv.tv_sec = 10;
-        rtv.tv_usec = 0;
-        setsockopt(cs, SOL_SOCKET, SO_RCVTIMEO, &rtv, sizeof(rtv));
-#endif
-        handle_request(cs, cfg, root, base_url);
-        nc_close_socket(cs);
-    }
+    ServeWorker worker;
+    worker.ls = ls;
+    worker.cfg = cfg;
+    worker.root = root;
+    worker.base_url = base_url;
+
+    int workers = opts && opts->workers > 0 ? opts->workers
+                : (cfg && cfg->serve_workers > 0 ? cfg->serve_workers : 4);
+    nc_net_set_nonblocking(ls, 1);
+    nc_plat_run_threads(workers, serve_worker, &worker);
 
     nc_close_socket(ls);
     if (state) nc_state_remove(state);
     nc_arena_free(&arena);
-#ifdef _WIN32
-    WSACleanup();
-#endif
+    nc_net_global_cleanup();
     return 0;
 }
 

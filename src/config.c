@@ -53,6 +53,7 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir)
     cfg->index_files[1] = nc_arena_strdup(a, "index.html");
     cfg->host = nc_arena_strdup(a, "127.0.0.1");
     cfg->port = 32919;
+    cfg->serve_workers = 4;
     cfg->serve_static = 1;
     cfg->serve_list = 1;
     cfg->denied_status = 404;
@@ -316,6 +317,8 @@ NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_d
         if (host && host[0]) cfg->host = nc_arena_strdup(a, host);
         long port = nc_json_get_int(nc_json_get(serve, "port"), cfg->port);
         if (port > 0 && port < 65536) cfg->port = (int)port;
+        long workers = nc_json_get_int(nc_json_get(serve, "workers"), cfg->serve_workers);
+        if (workers >= 1 && workers <= NC_MAX_WORKERS) cfg->serve_workers = (int)workers;
         int count = 0;
         char **index = read_string_array(cfg, nc_json_get(serve, "index"), &count, 0);
         if (count > 0) {
@@ -629,12 +632,24 @@ int nc_config_load_links(NcConfig *cfg, const char *path, char **err)
         return -1;
     }
 
+    return nc_config_links_json(cfg, root, err);
+}
+
+int nc_config_links_json(NcConfig *cfg, const NcJson *root, char **err)
+{
+    if (err) *err = NULL;
+    if (!root || root->type != NC_JSON_OBJECT) {
+        if (err) *err = nc_arena_strdup(cfg->arena, "links must be an object");
+        return -1;
+    }
+
     int n = 0;
     NcJsonMember *m;
     for (m = root->members; m; m = m->next) n++;
     if (n == 0) return 0;
 
     cfg->links = (NcLink *)nc_arena_alloc(cfg->arena, sizeof(NcLink) * (size_t)n);
+    cfg->link_count = 0;
     for (m = root->members; m; m = m->next) {
         if (m->value->type != NC_JSON_STRING && !nc_json_is_null(m->value)) {
             if (err) *err = nc_arena_printf(cfg->arena, "link '%s' must be a string or null", m->key);

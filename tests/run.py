@@ -6,9 +6,11 @@ import http.client
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -603,6 +605,113 @@ def test_server():
                 proc.kill()
 
 
+def rpc_call(port, op, body=b"", links=None):
+    header = {"op": op}
+    if links:
+        header["links"] = links
+    payload = json.dumps(header).encode("utf-8")
+    frame = struct.pack(">II", 0x4E433031, len(payload)) + payload
+    frame += struct.pack(">I", len(body)) + body
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall(frame)
+        head = b""
+        while len(head) < 12:
+            chunk = sock.recv(12 - len(head))
+            if not chunk:
+                raise AssertionError("daemon closed the connection")
+            head += chunk
+        magic, status, length = struct.unpack(">III", head)
+        data = b""
+        while len(data) < length:
+            chunk = sock.recv(length - len(data))
+            if not chunk:
+                raise AssertionError("daemon closed the body")
+            data += chunk
+    assert magic == 0x4E433031, hex(magic)
+    return status, data.decode("utf-8", "replace")
+
+
+def wait_port(port):
+    for _ in range(100):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                return True
+        except OSError:
+            time.sleep(0.05)
+    return False
+
+
+def test_daemon():
+    port = free_port()
+    proc = subprocess.Popen(
+        [str(BIN), "daemon", "examples/site", "--port", str(port), "--safe", "--quiet"],
+        cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert wait_port(port), "daemon did not start"
+        status, body = rpc_call(port, "ping")
+        assert status == 0 and body == "pong"
+        status, body = rpc_call(port, "version")
+        assert status == 0 and body and body[0].isdigit()
+        status, body = rpc_call(port, "render", ":: Hello\n\nworld".encode())
+        assert status == 0 and '<h2 id="hello">Hello</h2>' in body
+        status, body = rpc_call(port, "render", b"{link: foo}", {"foo": "/bar"})
+        assert status == 0 and 'href="/bar"' in body
+        status, _ = rpc_call(port, "nope")
+        assert status == 2
+
+        failures = []
+
+        def one():
+            try:
+                st, html = rpc_call(port, "render", b":: Hi")
+                if st != 0 or "Hi" not in html:
+                    failures.append((st, html))
+            except Exception as exc:  # noqa: BLE001 - reported through failures
+                failures.append(exc)
+
+        threads = [threading.Thread(target=one) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert not failures, failures
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def test_serve_workers():
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp)
+        (site / "index.nomen").write_text(":: Hi\n", encoding="utf-8")
+        port = free_port()
+        env = os.environ.copy()
+        env["NOMENCODE_STATE_DIR"] = str(site / "state")
+        proc = subprocess.Popen(
+            [str(BIN), "serve", str(site), "--port", str(port), "--workers", "4"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        try:
+            base = f"http://127.0.0.1:{port}"
+            assert wait_ready(base + "/"), "server did not start"
+            stalled = socket.create_connection(("127.0.0.1", port), timeout=5)
+            try:
+                stalled.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n")
+                time.sleep(0.3)
+                status, body = fetch(base + "/")
+                assert status == 200 and "Hi" in body
+            finally:
+                stalled.close()
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 def test_static_policy():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -989,6 +1098,8 @@ def main():
         ("render meta", test_render_meta),
         ("user global config", test_user_global_config),
         ("http server", test_server),
+        ("serve workers", test_serve_workers),
+        ("render daemon", test_daemon),
         ("static policy", test_static_policy),
         ("static cli override", test_static_cli_override),
         ("open help", test_open_help),

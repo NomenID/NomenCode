@@ -79,6 +79,7 @@ nomencode md <file>                  Convert NomenCode to Markdown
 nomencode from-md <file>             Convert Markdown to NomenCode
 nomencode from-html <file>           Convert HTML to NomenCode
 nomencode serve <dir>                Serve a directory over HTTP
+nomencode daemon [dir]               Run the render daemon for other programs
 nomencode open <file>                Serve and open a document in a browser
 nomencode stop [pid]                 Stop one server, or all of them
 nomencode status                     List running servers
@@ -98,7 +99,9 @@ Options:
 | `--full` | Wrap rendered HTML in a complete page |
 | `-o`, `--out <path>` | Write output to a file (`-` means stdout) |
 | `--host <host>` | Bind address for `serve` and `open` |
-| `--port <port>` | Port for `serve` and `open` (default 32919) |
+| `--port <port>` | Port for `serve`, `open`, and `daemon` (default 32919) |
+| `--socket <path>` | Unix domain socket for `daemon` |
+| `--workers <n>` | Requests handled at the same time by `serve` and `daemon` (default 4) |
 | `--no-browser` | Print the page URL without opening a browser (`open`) |
 | `--desktop` | Show the conflict dialog; used by the desktop launcher (`open`) |
 | `--gui` | Same dialog switch for a command line (`open`) |
@@ -442,6 +445,20 @@ Command-line `--host`, `--port`, `--static`, `--static-ext`, `--list`, `--deny-s
 - A page with parse errors returns `500` and an HTML page listing diagnostics.
 - A page with `@redirect` returns `301` or `302` with a `Location` header.
 
+`serve` handles `--workers` requests at the same time (default 4, maximum 64). A slow or stalled client no longer holds up the others.
+
+### Render daemon
+
+`nomencode daemon [dir] --socket <path>` keeps the parser warm for programs that render many documents, such as Nomen pages. It answers small binary frames over a Unix domain socket (or a loopback port on Windows with `--port`), so one render costs a socket round trip instead of a process launch.
+
+```text
+request:  u32 magic "NC01", u32 header length, header JSON,
+          u32 body length, body
+response: u32 magic "NC01", u32 status, u32 body length, body
+```
+
+The header is `{"op":"render","links":{"target":"href"}}`, `{"op":"version"}`, or `{"op":"ping"}`; status `0` is success, `1` means the document had errors, and `2` is a bad request. Add `--safe` when the host expects the same behavior as `render --safe`.
+
 ### Static files
 
 `serve.static` controls everything except `.nomen` documents:
@@ -477,7 +494,7 @@ nomencode stop 1234
 
 Full pages include `generator`, `nomencode_version`, `nomencode_edition`, `nomencode_language`, `description`, `og:site_name`, `og:title`, `og:description`, `og:type`, and `nomencode_document`. Pages served over HTTP also get `og:url` and `nomencode_url` for the requested address.
 
-The server is single-threaded and intended for local preview, not production.
+The server is meant for local preview and small sites, not as a production web server.
 
 The Windows installer registers NomenCode for `.nomen` files, so double-clicking a file opens it without a console window. The Linux archives include a desktop entry and MIME type for the same behavior; see <a href="docs/install.nomen" rel="noopener nofollow">Installation</a>.
 

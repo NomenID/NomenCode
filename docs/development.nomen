@@ -16,19 +16,22 @@ src/
   from_md.c     Markdown -> NomenCode
   from_html.c   HTML -> NomenCode
   server.c      HTTP server and page rendering
+  daemon.c      render daemon for host programs
+  net.c         sockets, listeners, and timeouts
   state.c       running-server records for open, stop, and status
   open.c        opens a document in a browser and stops those servers
   version.h     tool, language, and edition strings
   json.c        JSON parser and writer
   util.c        memory, strings, paths, UTF-8
-  platform.c    files, directories, processes, clock
+  platform.c    files, directories, processes, threads, clock
   win/          Windows GUI launcher for .nomen files
 ::end
 
-Operating-system code lives in {code}platform.c{/code}, with small marked path blocks in
-{code}config.c{/code} and {code}server.c{/code}. The project is C11 and has no third-party
-dependencies. The Windows installer source is in {code}installer/{/code}; the icon source
-is in {code}assets/brand/{/code}.
+Operating-system code lives in {code}platform.c{/code} and {code}net.c{/code}, with small marked
+path blocks in {code}config.c{/code} and {code}server.c{/code}. The project is C11 and has no
+third-party dependencies; worker threads use pthreads on POSIX and
+{code}_beginthreadex{/code} on Windows. The Windows installer source is in
+{code}installer/{/code}; the icon source is in {code}assets/brand/{/code}.
 
 :: Build
 

@@ -26,6 +26,16 @@ long nc_plat_pid(void);
 int nc_plat_is_nomencode(long pid);
 int nc_plat_terminate(long pid);
 
+#define NC_MAX_WORKERS 64
+
+typedef void *(*NcThreadFn)(void *);
+
+/*
+ * Runs fn in `count` threads, including the calling thread, and returns after
+ * every worker finished. Threads that fail to start are simply not replaced.
+ */
+int nc_plat_run_threads(int count, NcThreadFn fn, void *arg);
+
 #ifdef _WIN32
 wchar_t *nc_utf8_to_wide(const char *s);
 char *nc_wide_to_utf8(const wchar_t *s);

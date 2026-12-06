@@ -2,10 +2,41 @@
 @description Preview a directory, with .nomen pages rendered and static files controlled by policy.
 
 ::code
-nomencode serve <dir> [--host <host>] [--port <port>]
+nomencode serve <dir> [--host <host>] [--port <port>] [--workers <n>]
 ::end
 
-The server is single-threaded and intended for local preview, not production.
+The server handles {code}--workers{/code} requests at the same time (default 4, maximum
+64). Each worker takes one connection at a time, so a slow or stalled client
+does not hold up the others. It is meant for local preview and small sites,
+not as a production web server.
+
+:: Render daemon
+
+::code
+nomencode daemon [dir] --socket <path> [--workers <n>]
+nomencode daemon [dir] --port <port> [--host <host>] [--workers <n>]
+::end
+
+The daemon is for programs that render many documents, such as Nomen pages.
+It loads the parser once and answers binary frames over a Unix domain socket
+(or a loopback port on Windows). One render is then a socket round trip
+instead of a process launch.
+
+::code text
+request:  u32 magic "NC01", u32 header length, header JSON,
+          u32 body length, body
+response: u32 magic "NC01", u32 status, u32 body length, body
+::end
+
+The header is {code}{"op":"render","links":{"target":"href"}}{/code} or
+{code}{"op":"version"}{/code}; {code}{"op":"ping"}{/code} answers {code}pong{/code}. Status {code}0{/code} is
+success, {code}1{/code} means the document had errors, and {code}2{/code} is a bad request.
+All integers are big-endian.
+
+Run the daemon with {code}--safe{/code} when the host expects the same behavior as the
+{code}render --safe{/code} command: no site configuration, no file templates, and no
+modules. The server keeps running until Ctrl+C or SIGTERM; put it under the
+service manager of the host (systemd, for example).
 
 :: Routing
 
@@ -23,6 +54,7 @@ Defaults come from the {code}serve{/code} section of the configuration:
   "serve": {
     "host": "127.0.0.1",
     "port": 32919,
+    "workers": 4,
     "index": ["index.nomen", "index.html"],
     "static": true,
     "static_extensions": [],
@@ -34,7 +66,7 @@ Defaults come from the {code}serve{/code} section of the configuration:
 }
 ::end
 
-{code}--host{/code}, {code}--port{/code}, {code}--static{/code}, {code}--static-ext{/code}, {code}--list{/code}, {code}--deny-status{/code},
+{code}--host{/code}, {code}--port{/code}, {code}--workers{/code}, {code}--static{/code}, {code}--static-ext{/code}, {code}--list{/code}, {code}--deny-status{/code},
 {code}--deny-body{/code}, and {code}--redirect-status{/code} override the config.
 
 :: Static files
@@ -118,4 +150,5 @@ requested URL.
 
 :: Stop
 
-Press Ctrl+C. The accept loop checks for cancellation about twice per second.
+Press Ctrl+C. Every worker checks for cancellation about twice per second, so
+a request already in flight may finish first.

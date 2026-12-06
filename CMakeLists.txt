@@ -9,11 +9,13 @@ set(CMAKE_C_EXTENSIONS OFF)
 add_executable(nomencode
     src/ast.c
     src/config.c
+    src/daemon.c
     src/from_html.c
     src/from_md.c
     src/html.c
     src/json.c
     src/main.c
+    src/net.c
     src/open.c
     src/parser.c
     src/platform.c
@@ -34,6 +36,11 @@ else()
     if(APPLE)
         target_compile_definitions(nomencode PRIVATE _DARWIN_C_SOURCE)
     endif()
+endif()
+
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(nomencode PRIVATE Threads::Threads)
 endif()
 
 if(WIN32)

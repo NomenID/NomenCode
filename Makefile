@@ -14,6 +14,7 @@ UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Darwin)
 CFLAGS += -D_DARWIN_C_SOURCE
 endif
+LDLIBS += -pthread
 endif
 
 all: $(BIN)

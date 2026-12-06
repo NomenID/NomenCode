@@ -29,7 +29,7 @@ implementation.
 ::* <a href="modules">Modules</a>: external commands, triggers, JSON protocol, symbols
 ::* <a href="configuration">Configuration</a>: file discovery, global and system paths
 ::* <a href="conversions">Conversions</a>: Markdown and HTML conversion
-::* <a href="server">Server</a>: routing, indexes, static policy, redirects, running servers
+::* <a href="server">Server</a>: routing, indexes, static policy, redirects, running servers, render daemon
 ::* <a href="development">Development</a>: source layout, tests, library use, license
 
 :: Example

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only */
 
 #include "config.h"
+#include "daemon.h"
 #include "parser.h"
 #include "render.h"
 #include "convert.h"
@@ -27,7 +28,9 @@ typedef struct Options {
     const char *links;
     const char *static_ext;
     const char *deny_body;
+    const char *socket_path;
     int port;
+    int workers;
     int static_mode;
     int list_mode;
     int deny_status;
@@ -59,6 +62,7 @@ static void usage(FILE *f)
         "  nomencode from-md <file>             Convert Markdown to NomenCode\n"
         "  nomencode from-html <file>           Convert HTML to NomenCode\n"
         "  nomencode serve <dir>                Serve a directory over HTTP\n"
+        "  nomencode daemon [dir]               Run the render daemon for other programs\n"
         "  nomencode open <file>                Serve and open a document in a browser\n"
         "  nomencode stop [pid]                 Stop one server, or all of them\n"
         "  nomencode status                     List running servers\n"
@@ -75,6 +79,8 @@ static void usage(FILE *f)
         "  -o, --out <path>  Write output to a file (- for stdout)\n"
         "  --host <host>     Bind address for serve (default 127.0.0.1)\n"
         "  --port <port>     Port for serve and open (default 32919)\n"
+        "  --socket <path>   Unix socket for daemon\n"
+        "  --workers <n>     Render workers for serve and daemon (default 4)\n"
         "  --no-browser      Print the page URL without opening a browser\n"
         "  --desktop         Show the conflict dialog (used by the desktop launcher)\n"
         "  --gui             Same dialog switch for a command line\n"
@@ -154,7 +160,7 @@ static int command_usage(FILE *f, const char *cmd)
     }
     if (nc_strieq(cmd, "serve")) {
         fputs(
-            "Usage: nomencode serve <dir> [--host <host>] [--port <port>]\n"
+            "Usage: nomencode serve <dir> [--host <host>] [--port <port>] [--workers <n>]\n"
             "       [--another | --restart] [--static allow|deny] [--static-ext <.ext,...>]\n"
             "       [--list on|off] [--deny-status <n>] [--deny-body <text>]\n"
             "\n"
@@ -162,10 +168,28 @@ static int command_usage(FILE *f, const char *cmd)
             "served unchanged unless the static policy denies them. The defaults come\n"
             "from the serve section of the config.\n"
             "\n"
+            "  --workers <n>     Requests handled at the same time (default 4)\n"
             "  --another         Keep a server already on the port and use a free port\n"
             "  --restart         Stop the NomenCode server on the port, then start this one\n"
             "  --static deny     Serve only .nomen documents\n"
             "  --list off        Do not list directories without an index\n\n", f);
+        return 1;
+    }
+    if (nc_strieq(cmd, "daemon")) {
+        fputs(
+            "Usage: nomencode daemon [dir] --socket <path> [--workers <n>]\n"
+            "       nomencode daemon [dir] --port <port> [--host <host>] [--workers <n>]\n"
+            "\n"
+            "Run the render daemon. It keeps the parser warm and answers small binary\n"
+            "frames from programs such as Nomen, so one render costs a socket round\n"
+            "trip instead of a process launch. --socket is a Unix domain socket; on\n"
+            "Windows use --port on the loopback interface instead.\n"
+            "\n"
+            "  --socket <path>   Unix socket to listen on\n"
+            "  --port <port>     TCP port to listen on\n"
+            "  --host <host>     TCP bind address (default 127.0.0.1)\n"
+            "  --workers <n>     Renders handled at the same time (default 4)\n"
+            "  --safe            Ignore config files and disable templates and modules\n\n", f);
         return 1;
     }
     if (nc_strieq(cmd, "open")) {
@@ -688,12 +712,42 @@ static int cmd_serve(const char *dir, const Options *opts)
     memset(&serve, 0, sizeof(serve));
     serve.host = opts->host ? opts->host : cfg->host;
     serve.port = opts->port > 0 ? opts->port : cfg->port;
+    serve.workers = opts->workers;
     serve.busy = opts->restart ? NC_BUSY_RESTART
                : opts->another ? NC_BUSY_ANOTHER : NC_BUSY_FAIL;
     serve.quiet = opts->quiet;
     serve.page = "/";
     serve.state_dir = nc_state_dir(&arena);
     int rc = nc_server_run_options(cfg, dir, &serve);
+    nc_arena_free(&arena);
+    return rc;
+}
+
+static int cmd_daemon(const char *dir, const Options *opts)
+{
+    if ((!opts->socket_path || !opts->socket_path[0]) && opts->port <= 0) {
+        fputs("nomencode: daemon needs --socket <path> or --port <port>\n", stderr);
+        return 2;
+    }
+
+    NcArena arena;
+    nc_arena_init(&arena);
+    int ok = 0;
+    NcConfig *cfg = load_config_for(opts, dir && dir[0] ? dir : ".", &arena, &ok);
+    if (!cfg) {
+        nc_arena_free(&arena);
+        return 2;
+    }
+
+    NcDaemonOptions daemon;
+    memset(&daemon, 0, sizeof(daemon));
+    daemon.socket_path = opts->socket_path;
+    daemon.host = opts->host;
+    daemon.port = opts->port;
+    daemon.workers = opts->workers > 0 ? opts->workers : cfg->serve_workers;
+    daemon.quiet = opts->quiet;
+
+    int rc = nc_daemon_run(cfg, dir, &daemon);
     nc_arena_free(&arena);
     return rc;
 }
@@ -801,6 +855,7 @@ static int cmd_config(const char *path, const Options *opts)
         printf("\n");
     }
     printf("listing:       %s\n", cfg->serve_list ? "on" : "off");
+    printf("workers:       %d\n", cfg->serve_workers);
     printf("denied:        %d\n", cfg->denied_status);
     printf("redirect:      %d\n", cfg->redirect_status);
     nc_arena_free(&arena);
@@ -903,6 +958,19 @@ static int nc_main(int argc, char **argv)
             if (i + 1 < argc) opts.host = argv[++i];
         } else if (nc_streq(arg, "--port")) {
             if (i + 1 < argc) opts.port = atoi(argv[++i]);
+        } else if (nc_streq(arg, "--socket")) {
+            if (i + 1 < argc) opts.socket_path = argv[++i];
+        } else if (nc_streq(arg, "--workers")) {
+            if (i + 1 < argc) {
+                int value = atoi(argv[++i]);
+                if (value < 1 || value > NC_MAX_WORKERS) {
+                    fprintf(stderr, "nomencode: --workers needs a number from 1 to %d\n",
+                            NC_MAX_WORKERS);
+                    free(pos);
+                    return 2;
+                }
+                opts.workers = value;
+            }
         } else if (nc_streq(arg, "--strict")) {
             opts.strict = 1;
         } else if (nc_streq(arg, "--quiet")) {
@@ -1022,6 +1090,9 @@ static int nc_main(int argc, char **argv)
     } else if (nc_strieq(cmd, "serve")) {
         if (pos_count != 1) fputs("nomencode: serve needs one directory\n", stderr);
         else rc = cmd_serve(pos[0], &opts);
+    } else if (nc_strieq(cmd, "daemon")) {
+        if (pos_count > 1) fputs("nomencode: daemon takes one optional directory\n", stderr);
+        else rc = cmd_daemon(pos_count == 1 ? pos[0] : ".", &opts);
     } else if (nc_strieq(cmd, "open")) {
         if (pos_count != 1) fputs("nomencode: open needs one file\n", stderr);
         else rc = cmd_open(pos[0], &opts);

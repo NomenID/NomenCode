@@ -6,11 +6,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <stdint.h>
+
+#ifndef _WIN32
+#include <pthread.h>
+#endif
 
 #ifdef _WIN32
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <process.h>
 #include <shellapi.h>
 #include <io.h>
 #include <sys/stat.h>
@@ -966,3 +972,61 @@ int nc_plat_run(const char *cwd, char *const argv[], const char *input, size_t i
 }
 
 #endif
+
+#ifdef _WIN32
+
+typedef struct NcWinThreadCtx {
+    NcThreadFn fn;
+    void *arg;
+} NcWinThreadCtx;
+
+static unsigned __stdcall nc_win_thread_main(void *raw)
+{
+    NcWinThreadCtx *ctx = (NcWinThreadCtx *)raw;
+    NcThreadFn fn = ctx->fn;
+    void *arg = ctx->arg;
+    free(ctx);
+    fn(arg);
+    return 0;
+}
+
+#endif
+
+int nc_plat_run_threads(int count, NcThreadFn fn, void *arg)
+{
+    int i;
+    if (!fn) return -1;
+    if (count < 1) count = 1;
+    if (count > NC_MAX_WORKERS) count = NC_MAX_WORKERS;
+
+#ifdef _WIN32
+    HANDLE handles[NC_MAX_WORKERS];
+    int spawned = 0;
+    for (i = 1; i < count; i++) {
+        NcWinThreadCtx *ctx = (NcWinThreadCtx *)nc_xmalloc(sizeof(NcWinThreadCtx));
+        ctx->fn = fn;
+        ctx->arg = arg;
+        uintptr_t h = _beginthreadex(NULL, 0, nc_win_thread_main, ctx, 0, NULL);
+        if (h == 0) {
+            free(ctx);
+            break;
+        }
+        handles[spawned++] = (HANDLE)h;
+    }
+    fn(arg);
+    for (i = 0; i < spawned; i++) {
+        WaitForSingleObject(handles[i], INFINITE);
+        CloseHandle(handles[i]);
+    }
+#else
+    pthread_t tids[NC_MAX_WORKERS];
+    int spawned = 0;
+    for (i = 1; i < count; i++) {
+        if (pthread_create(&tids[spawned], NULL, fn, arg) == 0) spawned++;
+        else break;
+    }
+    fn(arg);
+    for (i = 0; i < spawned; i++) pthread_join(tids[i], NULL);
+#endif
+    return 0;
+}

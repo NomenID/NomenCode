@@ -90,6 +90,7 @@ nomencode md <file>                  Convert NomenCode to Markdown
 nomencode from-md <file>             Convert Markdown to NomenCode
 nomencode from-html <file>           Convert HTML to NomenCode
 nomencode serve <dir>                Serve a directory over HTTP
+nomencode daemon [dir]               Run the render daemon for other programs
 nomencode open <file>                Serve and open a document in a browser
 nomencode stop [pid]                 Stop one server, or all of them
 nomencode status                     List running servers
@@ -110,7 +111,9 @@ Options:
 | {code}--full{/code} | Wrap rendered HTML in a complete page |
 | {code}-o{/code}, {code}--out <path>{/code} | Write output to a file ({code}-{/code} means stdout) |
 | {code}--host <host>{/code} | Bind address for {code}serve{/code} and {code}open{/code} |
-| {code}--port <port>{/code} | Port for {code}serve{/code} and {code}open{/code} (default 32919) |
+| {code}--port <port>{/code} | Port for {code}serve{/code}, {code}open{/code}, and {code}daemon{/code} (default 32919) |
+| {code}--socket <path>{/code} | Unix domain socket for {code}daemon{/code} |
+| {code}--workers <n>{/code} | Requests handled at the same time by {code}serve{/code} and {code}daemon{/code} (default 4) |
 | {code}--no-browser{/code} | Print the page URL without opening a browser ({code}open{/code}) |
 | {code}--desktop{/code} | Show the conflict dialog; used by the desktop launcher ({code}open{/code}) |
 | {code}--gui{/code} | Same dialog switch for a command line ({code}open{/code}) |
@@ -514,6 +517,27 @@ section.
 ::* A page with parse errors returns {code}500{/code} and an HTML page listing diagnostics.
 ::* A page with {code}@redirect{/code} returns {code}301{/code} or {code}302{/code} with a {code}Location{/code} header.
 
+{code}serve{/code} handles {code}--workers{/code} requests at the same time (default 4, maximum 64).
+A slow or stalled client no longer holds up the others.
+
+::: Render daemon
+
+{code}nomencode daemon [dir] --socket <path>{/code} keeps the parser warm for programs
+that render many documents, such as Nomen pages. It answers small binary frames
+over a Unix domain socket (or a loopback port on Windows with {code}--port{/code}), so
+one render costs a socket round trip instead of a process launch.
+
+::code text
+request:  u32 magic "NC01", u32 header length, header JSON,
+          u32 body length, body
+response: u32 magic "NC01", u32 status, u32 body length, body
+::end
+
+The header is {code}{"op":"render","links":{"target":"href"}}{/code}, {code}{"op":"version"}{/code}, or
+{code}{"op":"ping"}{/code}; status {code}0{/code} is success, {code}1{/code} means the document had errors,
+and {code}2{/code} is a bad request. Add {code}--safe{/code} when the host expects the same
+behavior as {code}render --safe{/code}.
+
 ::: Static files
 
 {code}serve.static{/code} controls everything except {code}.nomen{/code} documents:
@@ -570,7 +594,8 @@ Full pages include {code}generator{/code}, {code}nomencode_version{/code}, {code
 {code}og:description{/code}, {code}og:type{/code}, and {code}nomencode_document{/code}. Pages served over HTTP
 also get {code}og:url{/code} and {code}nomencode_url{/code} for the requested address.
 
-The server is single-threaded and intended for local preview, not production.
+The server is meant for local preview and small sites, not as a production web
+server.
 
 The Windows installer registers NomenCode for {code}.nomen{/code} files, so double-clicking
 a file opens it without a console window. The Linux archives include a desktop
