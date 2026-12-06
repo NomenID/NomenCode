@@ -50,6 +50,10 @@ build.bat
 This writes `build\nomencode.exe`. The script locates Visual Studio through
 `vswhere` and links `ws2_32.lib`.
 
+Windows releases also provide a setup executable that installs the program,
+documentation, examples, and license texts, plus a single-file portable
+executable.
+
 All platforms, with CMake:
 
 ```
@@ -457,6 +461,7 @@ src/
   util.c        memory, strings, paths, UTF-8
   platform.c    files, directories, processes, clock
 examples/site/  runnable example with templates and modules
+installer/      Inno Setup script for the Windows installer
 docs/           documentation sources (also published online)
 tests/run.py    integration tests
 CMakeLists.txt  CMake build for all platforms

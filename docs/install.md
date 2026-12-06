@@ -6,24 +6,32 @@ sort: 20
 
 ## Release binaries
 
-Each release contains prebuilt archives:
+Each release contains these files:
 
 | System | Asset |
 |---|---|
-| Windows x86_64 | `nomencode-<version>-windows-x86_64.zip` |
+| Windows x86_64 (installer) | `nomencode-<version>-windows-x86_64-setup.exe` |
+| Windows x86_64 (portable) | `nomencode-<version>-windows-x86_64.exe` |
 | Linux x86_64 | `nomencode-<version>-linux-x86_64.tar.gz` |
 | macOS universal | `nomencode-<version>-macos-universal.tar.gz` |
 
 Download from <https://github.com/NomenID/NomenCode/releases>.
 
-The archives contain the binary, README, license texts, examples, and these
-documentation sources.
+The Windows installer places the program, README, license texts, examples, and
+documentation under the user's profile and adds the install directory to the
+user `PATH`. It does not require administrator rights. The portable executable is
+a single file with no installer and no bundled documentation.
+
+The Linux and macOS archives contain the binary, README, license texts, examples,
+and documentation sources.
 
 ## Windows
 
-Unzip the archive and run `nomencode.exe` from the extracted directory. To put
-it on `PATH`, move the executable to a directory that is already on `PATH`, or
-add the extracted directory.
+Run the setup executable and follow the wizard. Open a new terminal after
+installation so the updated `PATH` is visible.
+
+To use the portable build, run `nomencode.exe` from the directory where it was
+saved, or add that directory to `PATH` yourself.
 
 To build from source:
 

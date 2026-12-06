@@ -43,18 +43,28 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          $name = "nomencode-$version"
-          New-Item -ItemType Directory -Path "dist/$name" -Force | Out-Null
-          Copy-Item build/Release/nomencode.exe "dist/$name/"
-          Copy-Item README.md, LICENSE "dist/$name/"
-          Copy-Item LICENSES, examples, docs "dist/$name/" -Recurse
-          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name-windows-x86_64.zip"
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Copy-Item build/Release/nomencode.exe "dist/nomencode-$version-windows-x86_64.exe"
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup compiler not found" }
+          & $iscc "/DAppVersion=$version" "installer\nomencode.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.os }}
           path: |
             dist/*.tar.gz
-            dist/*.zip
+            dist/*.exe
           if-no-files-found: error
   release:
     needs: build
