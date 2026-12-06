@@ -3,7 +3,7 @@
 #ifndef NC_VERSION_H
 #define NC_VERSION_H
 
-#define NC_VERSION "3.2"
+#define NC_VERSION "3.4"
 #define NC_LANGUAGE_VERSION "3.0"
 #define NC_EDITION "C"
 
