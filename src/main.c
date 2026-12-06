@@ -17,7 +17,7 @@
 #include <fcntl.h>
 #endif
 
-#define NC_VERSION "0.1.0"
+#define NC_VERSION "1.1.0"
 
 typedef struct Options {
     const char *config;
