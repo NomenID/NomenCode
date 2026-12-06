@@ -120,6 +120,20 @@ def test_readme_sync():
     )
 
 
+def test_pages_import():
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(
+            [sys.executable, "scripts/pages-import.py", "docs", tmp],
+            cwd=str(ROOT), check=True,
+        )
+        text = (Path(tmp) / "install.md").read_text(encoding="utf-8")
+        assert text.startswith("---\ntitle: Installation\n")
+        assert "\n@nomencode\n:: Release binaries" in text
+        assert "@title Installation" not in text
+        assert '@nomencode\n' in text
+        assert '<a href="/w/nomencode/server">' in text
+
+
 def test_run_example():
     require("node", "python")
     proc = run(["run", "examples/site/index.nomen"], check=True)
@@ -926,6 +940,7 @@ def main():
         ("check example site", test_check_example),
         ("docs", test_docs),
         ("readme sync", test_readme_sync),
+        ("pages import", test_pages_import),
         ("run example page", test_run_example),
         ("render example page", test_render_example),
         ("table", test_table),

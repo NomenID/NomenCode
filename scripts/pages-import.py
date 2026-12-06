@@ -54,8 +54,9 @@ def main():
             "---\n"
             "@nomencode\n" % (title, summary, sort)
         )
-        text = rewrite_site_links(text, args.base)
-        (output / (path.stem + ".md")).write_text(front + text,
+        body = re.sub(r"\A(?:@(?:title|description)[ \t]+.*\n)+\n?", "", text)
+        body = rewrite_site_links(body, args.base)
+        (output / (path.stem + ".md")).write_text(front + body,
                                                   encoding="utf-8",
                                                   newline="\n")
         count += 1
