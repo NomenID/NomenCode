@@ -110,6 +110,10 @@ Options:
 | `--port <port>` | Port for `serve` and `open` (default 32919) |
 | `--no-browser` | Print the page URL without opening a browser (`open`) |
 | `--force` | Overwrite files for `init` |
+| `--safe` | Ignore config files; disable templates and modules |
+| `--allow-modules` | Run modules configured in the config file |
+| `--allow-html` | Pass `::html` blocks through unescaped (trusted files only) |
+| `--links <path>` | JSON map from link target to href (`render`) |
 
 Use `-` as the input file to read from standard input.
 
@@ -149,6 +153,35 @@ echo "hello";
 
 Paragraphs are separated by blank lines. Lines inside a paragraph are joined
 with a space when rendered.
+
+A table runs from `::table` to `::end`. The first row is the header; an optional
+second row of `---` cells sets alignment (`:---` left, `---:` right, `:---:`
+center). Cell text uses the normal inline syntax, and a literal `|` is written
+`\|`:
+
+```text
+::table
+| Key | Meaning |
+| :--- | ---: |
+| engine | Parser implementation |
+| {code}html{/code} | Allow ::html blocks |
+::end
+```
+
+`::html` passes a block of HTML through a tag and attribute allowlist. `script`,
+`style`, iframes, form controls, SVG, MathML, event attributes, and
+`javascript:` / `data:` URLs are removed. The PHP renderer always filters this
+block; the command-line renderer escapes it unless `--allow-html` is given for
+trusted local files.
+
+```text
+::html
+<div class="infobox">
+<h3>Infobox</h3>
+<p>Kept because the elements are on the allowlist.</p>
+</div>
+::end
+```
 
 ### Inline
 
@@ -458,9 +491,9 @@ inline HTML (`<u>`, `<mark>`, `<sub>`, `<sup>`, `<small>`).
 
 - Markdown headings map to NomenCode headings. Because NomenCode has no level-1
   heading, `#` and `##` both become `::`.
-- Markdown tables and task lists have no NomenCode block representation; they
-  remain paragraph text.
-- HTML `table` becomes one line per row with cells separated by `|`.
+- Markdown tables map to `::table` blocks; task lists still remain paragraph
+  text.
+- HTML `table` maps to a `::table` block.
 - Unknown HTML elements are unwrapped. `script`, `style`, and `head` are
   dropped.
 - HTML entities are decoded.

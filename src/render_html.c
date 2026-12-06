@@ -5,9 +5,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct HtmlAnchors {
+    char **items;
+    int count;
+    int cap;
+} HtmlAnchors;
+
 typedef struct HtmlCtx {
     NcParser *p;
     int depth;
+    HtmlAnchors *anchors;
 } HtmlCtx;
 
 static void render_blocks(HtmlCtx *ctx, NcBlock *b, NcBuf *out);
@@ -36,6 +43,7 @@ static void render_expansion(HtmlCtx *ctx, NcExpansion *ex, NcBuf *out, int text
         HtmlCtx sub;
         sub.p = ctx->p;
         sub.depth = ctx->depth + 1;
+        sub.anchors = ctx->anchors;
         render_blocks(&sub, ex->doc->blocks, out);
     } else if (ex->kind == NC_EXPAND_HTML) {
         nc_buf_puts(out, ex->text ? ex->text : "");
@@ -266,17 +274,162 @@ static void render_list(HtmlCtx *ctx, NcBlock *b, NcBuf *out)
     nc_buf_printf(out, "</%s>", tag);
 }
 
+static void plain_inlines(NcInline *node, NcBuf *out)
+{
+    while (node) {
+        switch (node->type) {
+        case NC_INLINE_TEXT:
+        case NC_INLINE_CODE:
+            if (node->text) nc_buf_puts(out, node->text);
+            break;
+        case NC_INLINE_IMAGE:
+            if (node->alt) nc_buf_puts(out, node->alt);
+            break;
+        case NC_INLINE_BR:
+            nc_buf_putc(out, ' ');
+            break;
+        case NC_INLINE_TEMPLATE:
+        case NC_INLINE_MODULE:
+            break;
+        default:
+            plain_inlines(node->children, out);
+            break;
+        }
+        node = node->next;
+    }
+}
+
+static char *anchor_slug(NcArena *arena, const char *text)
+{
+    NcBuf out;
+    nc_buf_init(&out);
+    int pending_dash = 0;
+
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p) {
+        unsigned char c = *p;
+        if (c >= 0x80) {
+            if (pending_dash && out.len) nc_buf_putc(&out, '-');
+            pending_dash = 0;
+            nc_buf_putc(&out, (char)c);
+        } else if (c >= 'A' && c <= 'Z') {
+            if (pending_dash && out.len) nc_buf_putc(&out, '-');
+            pending_dash = 0;
+            nc_buf_putc(&out, (char)(c - 'A' + 'a'));
+        } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            if (pending_dash && out.len) nc_buf_putc(&out, '-');
+            pending_dash = 0;
+            nc_buf_putc(&out, (char)c);
+        } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '_' || c == '-') {
+            pending_dash = 1;
+        }
+        p++;
+    }
+
+    char *result = nc_arena_strdup(arena, out.len ? out.data : "section");
+    nc_buf_free(&out);
+
+    return result;
+}
+
+static int anchors_has(HtmlAnchors *anchors, const char *id)
+{
+    int i;
+    for (i = 0; i < anchors->count; i++) {
+        if (strcmp(anchors->items[i], id) == 0) return 1;
+    }
+    return 0;
+}
+
+static void anchors_add(HtmlAnchors *anchors, char *id)
+{
+    if (anchors->count == anchors->cap) {
+        anchors->cap = anchors->cap ? anchors->cap * 2 : 8;
+        anchors->items = (char **)nc_xrealloc(anchors->items, sizeof(char *) * (size_t)anchors->cap);
+    }
+    anchors->items[anchors->count++] = id;
+}
+
+static char *anchor_unique(HtmlCtx *ctx, NcInline *inlines)
+{
+    NcBuf plain;
+    nc_buf_init(&plain);
+    plain_inlines(inlines, &plain);
+
+    char *base = anchor_slug(ctx->p->arena, plain.data ? plain.data : "");
+    char *id = base;
+    int index = 0;
+    while (anchors_has(ctx->anchors, id)) {
+        index++;
+        id = nc_arena_printf(ctx->p->arena, "%s-%d", base, index);
+    }
+    anchors_add(ctx->anchors, id);
+    nc_buf_free(&plain);
+
+    return id;
+}
+
+static void table_align_attr(NcBlock *block, int column, NcBuf *out)
+{
+    if (!block->align || column >= block->align_count) return;
+
+    const char *align = NULL;
+    if (block->align[column] == 1) align = "left";
+    else if (block->align[column] == 2) align = "center";
+    else if (block->align[column] == 3) align = "right";
+    if (align) nc_buf_printf(out, " style=\"text-align:%s\"", align);
+}
+
+static void render_table(HtmlCtx *ctx, NcBlock *block, NcBuf *out)
+{
+    if (!block->rows) return;
+
+    nc_buf_puts(out, "<div class=\"nc-table\"><table><thead><tr>");
+    NcTableRow *row = block->rows;
+    int column = 0;
+    NcTableCell *cell;
+    for (cell = row->cells; cell; cell = cell->next) {
+        nc_buf_puts(out, "<th");
+        table_align_attr(block, column, out);
+        nc_buf_putc(out, '>');
+        render_inlines(ctx, cell->content, out);
+        nc_buf_puts(out, "</th>");
+        column++;
+    }
+    nc_buf_puts(out, "</tr></thead><tbody>");
+
+    for (row = row->next; row; row = row->next) {
+        nc_buf_puts(out, "<tr>");
+        column = 0;
+        for (cell = row->cells; cell; cell = cell->next) {
+            nc_buf_puts(out, "<td");
+            table_align_attr(block, column, out);
+            nc_buf_putc(out, '>');
+            render_inlines(ctx, cell->content, out);
+            nc_buf_puts(out, "</td>");
+            column++;
+        }
+        nc_buf_puts(out, "</tr>");
+    }
+
+    nc_buf_puts(out, "</tbody></table></div>");
+}
+
 static void render_block(HtmlCtx *ctx, NcBlock *b, NcBuf *out)
 {
     switch (b->type) {
     case NC_BLOCK_PARAGRAPH:
         render_paragraph(ctx, b, out);
         break;
-    case NC_BLOCK_HEADING:
-        nc_buf_printf(out, "<h%d>", b->level);
+    case NC_BLOCK_HEADING: {
+        char *id = anchor_unique(ctx, b->inlines);
+        nc_buf_printf(out, "<h%d id=\"", b->level);
+        nc_escape_html_attr(out, id);
+        nc_buf_puts(out, "\">");
         render_inlines(ctx, b->inlines, out);
         nc_buf_printf(out, "</h%d>", b->level);
         break;
+    }
     case NC_BLOCK_LIST:
         render_list(ctx, b, out);
         break;
@@ -298,6 +451,22 @@ static void render_block(HtmlCtx *ctx, NcBlock *b, NcBuf *out)
         nc_buf_puts(out, ">");
         nc_escape_html_text(out, b->code ? b->code : "", strlen(b->code ? b->code : ""));
         nc_buf_puts(out, "</code></pre>");
+        break;
+    case NC_BLOCK_TABLE:
+        render_table(ctx, b, out);
+        break;
+    case NC_BLOCK_HTML:
+        if (b->html && b->html[0]) {
+            if (ctx->p->cfg->allow_html) {
+                nc_buf_puts(out, "<div class=\"nc-html\">");
+                nc_buf_puts(out, b->html);
+                nc_buf_puts(out, "</div>");
+            } else {
+                nc_buf_puts(out, "<pre><code>");
+                nc_escape_html_text(out, b->html, strlen(b->html));
+                nc_buf_puts(out, "</code></pre>");
+            }
+        }
         break;
     case NC_BLOCK_DIRECTIVE:
         break;
@@ -352,10 +521,16 @@ char *nc_render_html(NcParser *p, NcDoc *doc, int standalone)
     p->current_title = doc->title ? doc->title : p->cfg->site_title;
     NcBuf body;
     nc_buf_init(&body);
+    HtmlAnchors anchors;
+    anchors.items = NULL;
+    anchors.count = 0;
+    anchors.cap = 0;
     HtmlCtx ctx;
     ctx.p = p;
     ctx.depth = 0;
+    ctx.anchors = &anchors;
     render_blocks(&ctx, doc->blocks, &body);
+    free(anchors.items);
 
     if (!standalone) return nc_buf_take(&body);
 

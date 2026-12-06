@@ -533,62 +533,54 @@ static void conv_list(HNode *list, NcBuf *out, int depth)
     }
 }
 
+static void conv_table_row(HNode *tr, NcBuf *out, int depth)
+{
+    NcBuf line;
+    nc_buf_init(&line);
+    nc_buf_putc(&line, '|');
+
+    HNode *cell = tr->children;
+    while (cell) {
+        if (!cell->is_text && (nc_strieq(cell->tag, "td") || nc_strieq(cell->tag, "th"))) {
+            NcBuf content;
+            nc_buf_init(&content);
+            conv_inlines(cell->children, &content, depth + 1);
+            buf_trim(&content);
+
+            nc_buf_putc(&line, ' ');
+            nc_buf_putn(&line, content.data ? content.data : "", content.len);
+            nc_buf_puts(&line, " |");
+            nc_buf_free(&content);
+        }
+        cell = cell->next;
+    }
+
+    nc_buf_putc(&line, '\n');
+    nc_buf_putn(out, line.data ? line.data : "", line.len);
+    nc_buf_free(&line);
+}
+
+static void conv_table_rows(HNode *node, NcBuf *out, int depth)
+{
+    while (node) {
+        if (!node->is_text) {
+            if (nc_strieq(node->tag, "tr")) {
+                conv_table_row(node, out, depth);
+            } else if (nc_strieq(node->tag, "thead") || nc_strieq(node->tag, "tbody") ||
+                       nc_strieq(node->tag, "tfoot") || nc_strieq(node->tag, "table")) {
+                conv_table_rows(node->children, out, depth);
+            }
+        }
+        node = node->next;
+    }
+}
+
 static void conv_table(HNode *table, NcBuf *out, int depth)
 {
-    HNode *row = table->children;
-    while (row) {
-        if (!row->is_text && (nc_strieq(row->tag, "thead") || nc_strieq(row->tag, "tbody") ||
-                              nc_strieq(row->tag, "tfoot"))) {
-            HNode *r = row->children;
-            while (r) {
-                if (!r->is_text && nc_strieq(r->tag, "tr")) {
-                    NcBuf line;
-                    nc_buf_init(&line);
-                    HNode *cell = r->children;
-                    int first = 1;
-                    while (cell) {
-                        if (!cell->is_text && (nc_strieq(cell->tag, "td") || nc_strieq(cell->tag, "th"))) {
-                            NcBuf c;
-                            nc_buf_init(&c);
-                            conv_inlines(cell->children, &c, depth + 1);
-                            buf_trim(&c);
-                            if (!first) nc_buf_puts(&line, " | ");
-                            first = 0;
-                            if (nc_strieq(cell->tag, "th")) nc_buf_puts(&line, "{b}");
-                            nc_buf_putn(&line, c.data ? c.data : "", c.len);
-                            if (nc_strieq(cell->tag, "th")) nc_buf_puts(&line, "{/b}");
-                            nc_buf_free(&c);
-                        }
-                        cell = cell->next;
-                    }
-                    append_block(out, line.data ? line.data : "");
-                    nc_buf_free(&line);
-                }
-                r = r->next;
-            }
-        } else if (!row->is_text && nc_strieq(row->tag, "tr")) {
-            NcBuf line;
-            nc_buf_init(&line);
-            HNode *cell = row->children;
-            int first = 1;
-            while (cell) {
-                if (!cell->is_text && (nc_strieq(cell->tag, "td") || nc_strieq(cell->tag, "th"))) {
-                    NcBuf c;
-                    nc_buf_init(&c);
-                    conv_inlines(cell->children, &c, depth + 1);
-                    buf_trim(&c);
-                    if (!first) nc_buf_puts(&line, " | ");
-                    first = 0;
-                    nc_buf_putn(&line, c.data ? c.data : "", c.len);
-                    nc_buf_free(&c);
-                }
-                cell = cell->next;
-            }
-            append_block(out, line.data ? line.data : "");
-            nc_buf_free(&line);
-        }
-        row = row->next;
-    }
+    ensure_gap(out);
+    nc_buf_puts(out, "::table\n");
+    conv_table_rows(table->children, out, depth);
+    nc_buf_puts(out, "::end\n");
 }
 
 static void conv_block_node(HNode *n, NcBuf *out, int depth, int list_depth)

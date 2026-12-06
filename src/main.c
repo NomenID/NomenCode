@@ -32,6 +32,7 @@ typedef struct Options {
     int force;
     int safe;
     int allow_modules;
+    int allow_html;
     int no_browser;
 } Options;
 
@@ -68,6 +69,7 @@ static void usage(FILE *f)
         "  --force           Overwrite files for init\n"
         "  --safe            Ignore config files and disable templates and modules\n"
         "  --allow-modules   Run modules configured in the config file\n"
+        "  --allow-html      Pass ::html blocks through without escaping (trusted files only)\n"
         "  --links <path>    JSON map from link target to href (render)\n"
         "\n"
         "Use '-' as <file> to read from standard input.\n",
@@ -210,6 +212,7 @@ static NcConfig *load_config_for(const Options *opts, const char *path, NcArena 
         return NULL;
     }
     if (opts->allow_modules && !opts->safe) cfg->modules_enabled = 1;
+    cfg->allow_html = opts->allow_html && !opts->safe;
     if (opts->links) {
         if (nc_config_load_links(cfg, opts->links, &err) != 0) {
             fprintf(stderr, "nomencode: links: %s\n", err ? err : "invalid link map");
@@ -748,6 +751,8 @@ static int nc_main(int argc, char **argv)
             opts.safe = 1;
         } else if (nc_streq(arg, "--allow-modules")) {
             opts.allow_modules = 1;
+        } else if (nc_streq(arg, "--allow-html")) {
+            opts.allow_html = 1;
         } else if (nc_streq(arg, "--links")) {
             if (i + 1 < argc) opts.links = argv[++i];
         } else if (nc_streq(arg, "--no-browser")) {

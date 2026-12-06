@@ -212,6 +212,24 @@ static void md_inlines(MdCtx *ctx, NcInline *n, NcBuf *out)
     }
 }
 
+static void md_table_cell(MdCtx *ctx, NcInline *inlines, NcBuf *out)
+{
+    NcBuf cell;
+    nc_buf_init(&cell);
+    md_inlines(ctx, inlines, &cell);
+
+    const char *p = cell.data ? cell.data : "";
+    while (*p) {
+        if (*p == '|') {
+            nc_buf_puts(out, "\\|");
+        } else {
+            nc_buf_putc(out, *p);
+        }
+        p++;
+    }
+    nc_buf_free(&cell);
+}
+
 static int only_space(const char *s)
 {
     if (!s) return 1;
@@ -358,6 +376,45 @@ static void md_blocks(MdCtx *ctx, NcBlock *b, NcBuf *out)
             for (i = 0; i < fence; i++) nc_buf_putc(out, '`');
             break;
         }
+        case NC_BLOCK_TABLE: {
+            md_block_begin(out);
+            NcTableRow *row = b->rows;
+            if (!row) break;
+            nc_buf_putc(out, '|');
+            int column = 0;
+            NcTableCell *cell;
+            for (cell = row->cells; cell; cell = cell->next) {
+                nc_buf_putc(out, ' ');
+                md_table_cell(ctx, cell->content, out);
+                nc_buf_puts(out, " |");
+                column++;
+            }
+            nc_buf_putc(out, '\n');
+            nc_buf_putc(out, '|');
+            int i;
+            for (i = 0; i < column; i++) {
+                int align = b->align && i < b->align_count ? b->align[i] : 0;
+                if (align == 2) nc_buf_puts(out, " :---: |");
+                else if (align == 3) nc_buf_puts(out, " ---: |");
+                else if (align == 1) nc_buf_puts(out, " :--- |");
+                else nc_buf_puts(out, " --- |");
+            }
+            nc_buf_putc(out, '\n');
+            for (row = row->next; row; row = row->next) {
+                nc_buf_putc(out, '|');
+                for (cell = row->cells; cell; cell = cell->next) {
+                    nc_buf_putc(out, ' ');
+                    md_table_cell(ctx, cell->content, out);
+                    nc_buf_puts(out, " |");
+                }
+                nc_buf_putc(out, '\n');
+            }
+            break;
+        }
+        case NC_BLOCK_HTML:
+            md_block_begin(out);
+            if (b->html) nc_buf_puts(out, b->html);
+            break;
         case NC_BLOCK_DIRECTIVE:
             break;
         case NC_BLOCK_MODULE: {

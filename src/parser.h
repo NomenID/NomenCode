@@ -80,6 +80,17 @@ typedef struct NcListItem {
     int line;
 } NcListItem;
 
+typedef struct NcTableCell {
+    NcInline *content;
+    struct NcTableCell *next;
+} NcTableCell;
+
+typedef struct NcTableRow {
+    NcTableCell *cells;
+    int cell_count;
+    struct NcTableRow *next;
+} NcTableRow;
+
 typedef enum NcBlockType {
     NC_BLOCK_PARAGRAPH,
     NC_BLOCK_HEADING,
@@ -87,6 +98,8 @@ typedef enum NcBlockType {
     NC_BLOCK_QUOTE,
     NC_BLOCK_HR,
     NC_BLOCK_CODE,
+    NC_BLOCK_TABLE,
+    NC_BLOCK_HTML,
     NC_BLOCK_DIRECTIVE,
     NC_BLOCK_MODULE
 } NcBlockType;
@@ -103,6 +116,11 @@ struct NcBlock {
     NcBlock *children;
     char *lang;
     char *code;
+    char *html;
+    NcTableRow *rows;
+    int row_count;
+    int *align;
+    int align_count;
     char *name;
     char *match;
     char *trigger_text;

@@ -54,6 +54,7 @@ typedef struct NcConfig {
     int link_count;
     int modules_enabled;
     int template_depth;
+    int allow_html;
     char *site_title;
     char **index_files;
     int index_count;

@@ -45,6 +45,7 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir)
 
     cfg->template_depth = 16;
     cfg->modules_enabled = 0;
+    cfg->allow_html = 0;
     cfg->site_title = nc_arena_strdup(a, "NomenCode");
     cfg->index_count = 2;
     cfg->index_files = (char **)nc_arena_alloc(a, sizeof(char *) * 2);

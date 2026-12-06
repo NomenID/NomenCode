@@ -116,7 +116,7 @@ def test_render_example():
     proc = run(["render", "examples/site/index.nomen", "--full"], check=True)
     html = proc.stdout
     for needle in [
-        "<h2>Welcome</h2>",
+        "<h2 id=\"welcome\">Welcome</h2>",
         '<span class="emoji" data-name="smile">',
         "HELLO FROM PYTHON",
         "A → B and A ↔ B",
@@ -147,6 +147,32 @@ def test_markdown():
     assert "```php" in md
 
 
+def test_table():
+    src = (
+        "::table\n"
+        "| Key | Value |\n"
+        "| :--- | ---: |\n"
+        "| a | {b}b{/b} |\n"
+        "::end\n"
+    )
+    proc = run(["render", "-"], stdin=src, check=True)
+    html = proc.stdout
+    assert '<div class="nc-table">' in html
+    assert 'text-align:left' in html
+    assert 'text-align:right' in html
+    assert '<strong>b</strong>' in html
+
+
+def test_html_block():
+    src = '::html\n<div onclick="x"><script>alert(1)</script>ok</div>\n::end\n'
+    proc = run(["render", "-"], stdin=src, check=True)
+    assert "<script" not in proc.stdout
+    assert "&lt;div" in proc.stdout
+
+    proc = run(["render", "--allow-html", "-"], stdin=src, check=True)
+    assert "<script" in proc.stdout
+
+
 def test_from_markdown():
     src = "# Title\n\nSome **bold** and [link](/about).\n\n- one\n- two\n  - nested\n"
     proc = run(["from-md", "-"], stdin=src, check=True)
@@ -155,6 +181,13 @@ def test_from_markdown():
     assert "{b}bold{/b}" in out
     assert "{link:/about|link}" in out
     assert "::* one" in out
+
+    table = "| Key | Value |\n| --- | ---: |\n| a | b |\n"
+    proc = run(["from-md", "-"], stdin=table, check=True)
+    out = proc.stdout
+    assert "::table" in out
+    assert "| Key | Value |" in out
+    assert "::end" in out
 
 
 def test_from_html():
@@ -330,7 +363,7 @@ def test_user_global_config():
         env["USERPROFILE"] = str(home)
         env["XDG_CONFIG_HOME"] = ""
         proc = run(["render", str(page), "--full"], env=env, check=True)
-        assert "<h2>From the user config</h2>" in proc.stdout, proc.stdout
+        assert "<h2 id=\"from-the-user-config\">From the user config</h2>" in proc.stdout, proc.stdout
         assert "<title>Global title</title>" in proc.stdout
 
         info = run(["config", str(site)], env=env, check=True)
@@ -373,10 +406,10 @@ def test_server():
                 time.sleep(0.05)
         assert ready, "server did not start"
         status, body = fetch(base + "/")
-        assert status == 200 and "<h2>Welcome</h2>" in body
+        assert status == 200 and "<h2 id=\"welcome\">Welcome</h2>" in body
         assert "data:image/svg+xml;base64" in body
         status, body = fetch(base + "/about.nomen")
-        assert status == 200 and "<h2>About this example</h2>" in body
+        assert status == 200 and "<h2 id=\"about-this-example\">About this example</h2>" in body
         status, body = fetch(base + "/style.css")
         assert status == 200 and "background" in body
         status, _ = fetch(base + "/nomencode.config.json")
@@ -447,7 +480,7 @@ def test_open_page():
             assert state_file, "state file was not written"
             actual = info["port"]
             status, body = fetch(f"http://127.0.0.1:{actual}/page.nomen")
-            assert status == 200 and "<h2>Opened page</h2>" in body
+            assert status == 200 and "<h2 id=\"opened-page\">Opened page</h2>" in body
         finally:
             stop_open(proc)
 
@@ -470,7 +503,7 @@ def test_open_busy_port():
                 actual = info["port"]
                 assert actual != port, "open used the busy port"
                 status, body = fetch(f"http://127.0.0.1:{actual}/page.nomen")
-                assert status == 200 and "<h2>Fallback page</h2>" in body
+                assert status == 200 and "<h2 id=\"fallback-page\">Fallback page</h2>" in body
             finally:
                 stop_open(proc)
 
@@ -526,6 +559,8 @@ def main():
         ("check example site", test_check_example),
         ("run example page", test_run_example),
         ("render example page", test_render_example),
+        ("table", test_table),
+        ("html block", test_html_block),
         ("ast json", test_ast),
         ("markdown output", test_markdown),
         ("markdown to NomenCode", test_from_markdown),

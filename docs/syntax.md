@@ -43,6 +43,42 @@ The language name is optional. Code block content is not parsed.
 Paragraphs are separated by blank lines. Lines inside one paragraph are joined
 with a space when rendered.
 
+## Tables
+
+A table runs from `::table` to `::end`. The first row is the header. An optional
+second row of `---` cells sets alignment: `:---` left, `---:` right, `:---:`
+center.
+
+```text
+::table
+| Key | Meaning |
+| :--- | ---: |
+| engine | Parser implementation |
+| {code}html{/code} | Allow ::html blocks |
+::end
+```
+
+Cell text uses inline syntax. A `|` inside `{...}` or `{code}...{/code}` does not
+split the cell; a literal pipe is written `\|`.
+
+## HTML
+
+`::html` passes a block of HTML through an allowlist:
+
+```text
+::html
+<div class="infobox">
+<h3>Infobox</h3>
+<p>Common structure tags and attributes are kept.</p>
+</div>
+::end
+```
+
+`script`, `style`, iframes, form controls, SVG, MathML, event attributes, and
+`javascript:` / `data:` URLs are removed. Inline styles are limited to colors,
+borders, spacing, size, and alignment. The command-line renderer escapes this
+block unless `--allow-html` is given for a trusted local file.
+
 ## Inline
 
 | Form | Result |

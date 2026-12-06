@@ -25,6 +25,8 @@ Formatting maps to Markdown:
 | `::*` / `::#` | `-` / `1.` lists |
 | `::>` | `> ` quote |
 | `::code` | fenced code block |
+| `::table` | pipe table |
+| `::html` | raw HTML |
 | `::---` | `---` |
 
 `{u}`, `{mark}`, `{sub}`, `{sup}`, and `{small}` become inline HTML because
@@ -55,7 +57,7 @@ Supported:
 Mapping notes:
 
 - NomenCode has no level-1 heading, so `#` and `##` both become `::`.
-- Tables and task lists have no NomenCode block form and remain paragraph text.
+- Tables map to `::table` blocks; task lists remain paragraph text.
 - Raw HTML in Markdown is left as text.
 - Reference definitions are removed from the output.
 
@@ -83,8 +85,7 @@ Common elements map directly:
 | `hr` | `::---` |
 
 `script`, `style`, and `head` are dropped. Unknown elements are unwrapped.
-`table` becomes one line per row with cells separated by `|`. HTML entities are
-decoded.
+`table` maps to a `::table` block. HTML entities are decoded.
 
 ## Limits
 

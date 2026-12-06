@@ -901,6 +901,26 @@ static int code_match(const char *line, const char **lang)
     return *p == '\0';
 }
 
+static int table_match(const char *line)
+{
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    if (strncmp(p, "::table", 7) != 0) return 0;
+    p += 7;
+    while (*p == ' ' || *p == '\t') p++;
+    return *p == '\0';
+}
+
+static int html_match(const char *line)
+{
+    const char *p = line;
+    while (*p == ' ' || *p == '\t') p++;
+    if (strncmp(p, "::html", 6) != 0) return 0;
+    p += 6;
+    while (*p == ' ' || *p == '\t') p++;
+    return *p == '\0';
+}
+
 static int end_marker(const char *line)
 {
     const char *p = line;
@@ -955,6 +975,8 @@ static int starts_block(NcParser *p, const char *line)
     if (list_match(line, &depth, &ordered, &text)) return 1;
     if (heading_match(line, &level, &text)) return 1;
     if (code_match(line, &lang)) return 1;
+    if (table_match(line)) return 1;
+    if (html_match(line)) return 1;
     if (directive_match(line, &name, &name_len, &rest)) return 1;
     const NcModule *m;
     if (line_module_match(p, line, &m, &text)) return 1;
@@ -1061,6 +1083,196 @@ static void append_block(NcBlock **head, NcBlock **tail, NcBlock *b)
     if (*tail) (*tail)->next = b;
     else *head = b;
     *tail = b;
+}
+
+static char **split_table_cells(NcParser *p, const char *line, int *count_out)
+{
+    const char *start = line;
+    while (*start == ' ' || *start == '\t') start++;
+    if (*start == '|') start++;
+
+    size_t len = strlen(start);
+    while (len > 0 && (start[len - 1] == ' ' || start[len - 1] == '\t')) len--;
+    if (len > 0 && start[len - 1] == '|') len--;
+
+    int cap = 8;
+    int count = 0;
+    char **cells = (char **)nc_xmalloc(sizeof(char *) * (size_t)cap);
+    NcBuf cell;
+    nc_buf_init(&cell);
+
+    size_t i;
+    for (i = 0; i < len; i++) {
+        char c = start[i];
+        if (c == '\\' && i + 1 < len && start[i + 1] == '|') {
+            nc_buf_putc(&cell, '|');
+            i++;
+            continue;
+        }
+        if (c == '{') {
+            if (i + 5 < len && strncmp(start + i, "{code}", 6) == 0) {
+                const char *close = strstr(start + i + 6, "{/code}");
+                if (close) {
+                    size_t n = (size_t)(close - (start + i)) + 7;
+                    nc_buf_putn(&cell, start + i, n);
+                    i = (size_t)(close - start) + 6;
+                    continue;
+                }
+            }
+            const char *close = strchr(start + i + 1, '}');
+            if (close) {
+                size_t n = (size_t)(close - (start + i)) + 1;
+                nc_buf_putn(&cell, start + i, n);
+                i = (size_t)(close - start);
+                continue;
+            }
+        }
+        if (c == '|') {
+            char *value = nc_arena_strdup(p->arena, cell.data ? cell.data : "");
+            nc_trim(value);
+            if (count == cap) {
+                cap *= 2;
+                cells = (char **)nc_xrealloc(cells, sizeof(char *) * (size_t)cap);
+            }
+            cells[count++] = value;
+            nc_buf_free(&cell);
+            nc_buf_init(&cell);
+            continue;
+        }
+        nc_buf_putc(&cell, c);
+    }
+
+    char *value = nc_arena_strdup(p->arena, cell.data ? cell.data : "");
+    nc_trim(value);
+    if (count == cap) {
+        cap++;
+        cells = (char **)nc_xrealloc(cells, sizeof(char *) * (size_t)cap);
+    }
+    cells[count++] = value;
+    nc_buf_free(&cell);
+
+    *count_out = count;
+    return cells;
+}
+
+static int table_separator_cell(const char *cell)
+{
+    const char *p = cell;
+    if (*p == ':') p++;
+    int dashes = 0;
+    while (*p == '-') {
+        dashes++;
+        p++;
+    }
+    if (*p == ':') p++;
+    return dashes >= 3 && *p == '\0';
+}
+
+static int table_separator_row(char **cells, int count)
+{
+    int i;
+    for (i = 0; i < count; i++) {
+        if (!table_separator_cell(cells[i])) return 0;
+    }
+    return count > 0;
+}
+
+static int table_align_cell(const char *cell)
+{
+    size_t len = strlen(cell);
+    int left = len > 0 && cell[0] == ':';
+    int right = len > 0 && cell[len - 1] == ':';
+    if (left && right) return 2;
+    if (right) return 3;
+    if (left) return 1;
+    return 0;
+}
+
+static void parse_table_block(NcParser *p, char **lines, int count, int *index,
+                              int first_line, NcBlock **head, NcBlock **tail)
+{
+    int line_no = first_line + *index;
+    NcBlock *b = nc_block_new(p, NC_BLOCK_TABLE, line_no);
+    NcTableRow *row_tail = NULL;
+    int align_set = 0;
+    (*index)++;
+
+    while (*index < count) {
+        const char *line = lines[*index];
+        if (end_marker(line)) {
+            (*index)++;
+            break;
+        }
+
+        int line_index = *index;
+        (*index)++;
+
+        const char *q = line;
+        while (*q == ' ' || *q == '\t') q++;
+        if (*q != '|') continue;
+
+        int cell_count = 0;
+        char **cells = split_table_cells(p, q, &cell_count);
+        if (cell_count == 0) {
+            free(cells);
+            continue;
+        }
+
+        if (table_separator_row(cells, cell_count)) {
+            if (!align_set) {
+                b->align = (int *)nc_arena_alloc(p->arena, sizeof(int) * (size_t)cell_count);
+                int i;
+                for (i = 0; i < cell_count; i++) b->align[i] = table_align_cell(cells[i]);
+                b->align_count = cell_count;
+                align_set = 1;
+            }
+            free(cells);
+            continue;
+        }
+
+        NcTableRow *row = (NcTableRow *)nc_arena_alloc(p->arena, sizeof(NcTableRow));
+        NcTableCell *cell_tail = NULL;
+        int i;
+        for (i = 0; i < cell_count; i++) {
+            NcTableCell *cell = (NcTableCell *)nc_arena_alloc(p->arena, sizeof(NcTableCell));
+            cell->content = parse_inline(p, first_line + line_index, cells[i], strlen(cells[i]), 0);
+            if (cell_tail) cell_tail->next = cell;
+            else row->cells = cell;
+            cell_tail = cell;
+            row->cell_count++;
+        }
+        if (row_tail) row_tail->next = row;
+        else b->rows = row;
+        row_tail = row;
+        b->row_count++;
+        free(cells);
+    }
+
+    append_block(head, tail, b);
+}
+
+static void parse_html_block(NcParser *p, char **lines, int count, int *index,
+                             int first_line, NcBlock **head, NcBlock **tail)
+{
+    NcBlock *b = nc_block_new(p, NC_BLOCK_HTML, first_line + *index);
+    NcBuf raw;
+    nc_buf_init(&raw);
+    (*index)++;
+
+    while (*index < count) {
+        const char *line = lines[*index];
+        if (end_marker(line)) {
+            (*index)++;
+            break;
+        }
+        if (raw.len) nc_buf_putc(&raw, '\n');
+        nc_buf_puts(&raw, line);
+        (*index)++;
+    }
+
+    b->html = nc_arena_strdup(p->arena, raw.data ? raw.data : "");
+    nc_buf_free(&raw);
+    append_block(head, tail, b);
 }
 
 static void parse_blocks(NcParser *p, NcDoc *doc, char **lines, int count,
@@ -1176,6 +1388,16 @@ static void parse_blocks(NcParser *p, NcDoc *doc, char **lines, int count,
             b->inlines = parse_inline(p, line_no, htext, strlen(htext), 0);
             append_block(head, tail, b);
             i++;
+            continue;
+        }
+
+        if (table_match(line)) {
+            parse_table_block(p, lines, count, &i, first_line, head, tail);
+            continue;
+        }
+
+        if (html_match(line)) {
+            parse_html_block(p, lines, count, &i, first_line, head, tail);
             continue;
         }
 
@@ -1317,6 +1539,17 @@ static void validate_blocks(NcParser *p, NcBlock *b)
                 validate_inlines(p, it->content);
                 validate_blocks(p, it->children);
                 it = it->next;
+            }
+        }
+        if (b->type == NC_BLOCK_TABLE) {
+            NcTableRow *row = b->rows;
+            while (row) {
+                NcTableCell *cell = row->cells;
+                while (cell) {
+                    validate_inlines(p, cell->content);
+                    cell = cell->next;
+                }
+                row = row->next;
             }
         }
         if (b->type == NC_BLOCK_MODULE) {

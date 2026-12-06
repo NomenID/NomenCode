@@ -217,6 +217,8 @@ static const char *block_type_name(NcBlockType t)
     case NC_BLOCK_QUOTE: return "quote";
     case NC_BLOCK_HR: return "hr";
     case NC_BLOCK_CODE: return "code";
+    case NC_BLOCK_TABLE: return "table";
+    case NC_BLOCK_HTML: return "html";
     case NC_BLOCK_DIRECTIVE: return "directive";
     case NC_BLOCK_MODULE: return "module";
     }
@@ -265,6 +267,38 @@ static void ast_block(NcBuf *b, NcBlock *block, int depth)
         ast_nullable(b, block->lang);
         nc_buf_puts(b, ",\"code\":");
         ast_nullable(b, block->code);
+        break;
+    case NC_BLOCK_TABLE: {
+        nc_buf_puts(b, ",\"rows\":[");
+        NcTableRow *row = block->rows;
+        int row_index = 0;
+        while (row) {
+            if (row_index > 0) nc_buf_putc(b, ',');
+            nc_buf_puts(b, "{\"cells\":[");
+            NcTableCell *cell = row->cells;
+            int cell_index = 0;
+            while (cell) {
+                if (cell_index > 0) nc_buf_putc(b, ',');
+                ast_inlines(b, cell->content, depth + 2);
+                cell = cell->next;
+                cell_index++;
+            }
+            nc_buf_puts(b, "]}");
+            row = row->next;
+            row_index++;
+        }
+        nc_buf_puts(b, "],\"align\":[");
+        int i;
+        for (i = 0; i < block->align_count; i++) {
+            if (i > 0) nc_buf_putc(b, ',');
+            nc_buf_printf(b, "%d", block->align[i]);
+        }
+        nc_buf_puts(b, "]");
+        break;
+    }
+    case NC_BLOCK_HTML:
+        nc_buf_puts(b, ",\"html\":");
+        ast_nullable(b, block->html);
         break;
     case NC_BLOCK_DIRECTIVE:
         nc_buf_puts(b, ",\"name\":");

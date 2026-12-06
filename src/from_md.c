@@ -55,6 +55,156 @@ static int is_hr_line(const char *line)
     return count >= 3;
 }
 
+static char *md_inline_conv(MdCtx *ctx, const char *s, size_t len, int depth);
+static void md_sep(NcBuf *out);
+
+static int is_table_separator_cell(const char *cell)
+{
+    const char *p = cell;    while (*p == ' ' || *p == '\t') p++;
+    if (*p == ':') p++;
+    int dashes = 0;
+    while (*p == '-') {
+        dashes++;
+        p++;
+    }
+    if (*p == ':') p++;
+    while (*p == ' ' || *p == '\t') p++;
+    return dashes >= 3 && *p == '\0';
+}
+
+static int is_table_separator_line(const char *line)
+{
+    if (!strchr(line, '|')) return 0;
+
+    char *copy = nc_xstrdup(line);
+    char *p = copy;
+    if (*p == '|') p++;
+    int cells = 0;
+    int valid = 1;
+    char *start = p;
+    while (1) {
+        if (*p == '|' || *p == '\0') {
+            char saved = *p;
+            *p = '\0';
+            if (*start || saved == '|') {
+                if (!is_table_separator_cell(start)) {
+                    valid = 0;
+                    break;
+                }
+                cells++;
+            }
+            if (saved == '\0') break;
+            start = p + 1;
+        }
+        p++;
+    }
+    free(copy);
+
+    return valid && cells > 0;
+}
+
+static int md_table_start(char **lines, int count, int index)
+{
+    if (index + 1 >= count) return 0;
+    if (!strchr(lines[index], '|') || !strchr(lines[index + 1], '|')) return 0;
+
+    return is_table_separator_line(lines[index + 1]);
+}
+
+/** @return newly allocated array of trimmed cell strings */
+static char **md_table_cells(NcArena *arena, const char *line, int *count_out)
+{
+    const char *start = line;
+    while (*start == ' ' || *start == '\t') start++;
+    if (*start == '|') start++;
+
+    size_t len = strlen(start);
+    while (len > 0 && (start[len - 1] == ' ' || start[len - 1] == '\t')) len--;
+    if (len > 0 && start[len - 1] == '|') len--;
+
+    int cap = 8;
+    int count = 0;
+    char **cells = (char **)nc_xmalloc(sizeof(char *) * (size_t)cap);
+    NcBuf cell;
+    nc_buf_init(&cell);
+
+    size_t i;
+    int in_code = 0;
+    for (i = 0; i < len; i++) {
+        char c = start[i];
+        if (c == '`') {
+            in_code = !in_code;
+            nc_buf_putc(&cell, c);
+            continue;
+        }
+        if (!in_code && c == '\\' && i + 1 < len && start[i + 1] == '|') {
+            nc_buf_putc(&cell, '|');
+            i++;
+            continue;
+        }
+        if (!in_code && c == '|') {
+            char *value = nc_arena_strndup(arena, cell.data ? cell.data : "", cell.len);
+            nc_trim(value);
+            if (count == cap) {
+                cap *= 2;
+                cells = (char **)nc_xrealloc(cells, sizeof(char *) * (size_t)cap);
+            }
+            cells[count++] = value;
+            nc_buf_free(&cell);
+            nc_buf_init(&cell);
+            continue;
+        }
+        nc_buf_putc(&cell, c);
+    }
+
+    char *value = nc_arena_strndup(arena, cell.data ? cell.data : "", cell.len);
+    nc_trim(value);
+    if (count == cap) {
+        cap++;
+        cells = (char **)nc_xrealloc(cells, sizeof(char *) * (size_t)cap);
+    }
+    cells[count++] = value;
+    nc_buf_free(&cell);
+
+    *count_out = count;
+    return cells;
+}
+
+static void convert_table(MdCtx *ctx, char **lines, int count, int start, int *end, NcBuf *out)
+{
+    md_sep(out);
+    nc_buf_puts(out, "::table\n");
+
+    int i = start;
+    while (i < count) {
+        const char *line = lines[i];
+        if (!line[0] || !strchr(line, '|')) break;
+
+        int cell_count = 0;
+        char **cells = md_table_cells(ctx->arena, line, &cell_count);
+        int separator = is_table_separator_line(line);
+
+        nc_buf_putc(out, '|');
+        int c;
+        for (c = 0; c < cell_count; c++) {
+            nc_buf_putc(out, ' ');
+            if (!separator) {
+                char *converted = md_inline_conv(ctx, cells[c], strlen(cells[c]), 0);
+                nc_buf_puts(out, converted);
+            } else {
+                nc_buf_puts(out, cells[c]);
+            }
+            nc_buf_puts(out, " |");
+        }
+        nc_buf_putc(out, '\n');
+        free(cells);
+        i++;
+    }
+
+    nc_buf_puts(out, "::end\n");
+    *end = i;
+}
+
 static int is_fence(const char *line, char *fence_char, int *fence_len)
 {
     const char *p = line;
@@ -690,6 +840,13 @@ static void convert_md(MdCtx *ctx, char **lines, int count, int depth, NcBuf *ou
             while (n > 0 && (htext[n - 1] == ' ' || htext[n - 1] == '\t' || htext[n - 1] == '#')) n--;
             add_heading(out, level, htext, n, ctx);
             i++;
+            continue;
+        }
+
+        if (md_table_start(lines, count, i)) {
+            int end = i;
+            convert_table(ctx, lines, count, i, &end, out);
+            i = end;
             continue;
         }
 
