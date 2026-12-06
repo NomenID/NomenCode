@@ -46,8 +46,9 @@ All changes must keep the three-OS CI matrix green: Ubuntu, macOS, and Windows.
   blocks in `src/config.c` and `src/server.c`.
 - Do not break UTF-8 paths. Windows file and environment access goes through
   the wide-character helpers in `src/platform.c`.
-- The HTTP server is IPv4 and single-threaded by design. Do not add a dependency
-  on a threading library.
+- The HTTP server is IPv4. `serve` and `daemon` share the worker runner in
+  `src/platform.c` (pthreads on POSIX, `_beginthreadex` on Windows). Do not add
+  a third-party threading library.
 - New source files need an `SPDX-License-Identifier` line:
   `GPL-2.0-only OR GPL-3.0-only`.
 
