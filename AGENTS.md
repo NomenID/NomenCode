@@ -110,3 +110,26 @@ python tests/run.py
 ```
 
 Do not commit `build/`, compiled binaries, private notes, or temporary scripts.
+
+## Serve workers and the render daemon
+
+`serve` runs `--workers` threads (default 4, maximum 64) that all accept from
+the same listener. The listener is non-blocking, so a worker that loses an
+accept race returns to `select` instead of blocking; accepted sockets are
+switched back to blocking with a 10s receive timeout.
+
+`nomencode daemon` uses the same runner and answers NC01 frames:
+
+```
+request:  u32 magic, u32 header length, header JSON, u32 body length, body
+response: u32 magic, u32 status, u32 body length, body
+```
+
+Ops are `render` (the header may carry a `links` object), `version`, and
+`ping`. Status 0 is ok, 1 means the document had errors, 2 is a bad request.
+All integers are big-endian. Limits: 1 MiB header, 16 MiB body, 64 MiB
+response. `--socket` is POSIX only; Windows uses `--port` on loopback.
+
+Thread safety: parser, config, and render code keep no mutable file-scope
+state. Each request opens its own `NcArena` and copies the config by value
+before attaching its own links, so the shared config stays read-only.
