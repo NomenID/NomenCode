@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only
 #ifndef AppVersion
-  #define AppVersion "3.5"
+  #define AppVersion "3.6"
 #endif
 
 #define AppName "NomenCode"
