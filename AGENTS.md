@@ -74,6 +74,13 @@ selected config file. `nomencode config` prints the effective path and source.
 
 ## Safe mode and modules
 
+An unresolved `{link:...}` target renders as
+`<a href="<target>?nc-redlink=1" class="nc-redlink">` (MediaWiki-style: the
+target stays as the href, marked for tools); targets that look protocol-relative
+(`//`, `\\`) get only the marker. `serve` additionally resolves `{link:...}`
+targets against the served tree relative to the page directory, so links to
+existing files render normally.
+
 Modules are configured under `modules` but do not run unless the config sets
 `"modules_enabled": true` or the command line includes `--allow-modules`.
 `--safe` ignores config discovery and disables file templates and modules; other
