@@ -46,6 +46,9 @@ service manager of the host (systemd, for example).
   listing when listings are enabled.
 ::* Extension-less paths try {code}name.nomen{/code}, {code}name/index.nomen{/code}, {code}name.html{/code}, and
   {code}name/index.html{/code}, skipping candidates the static policy denies.
+::* {code}{link:...}{/code} targets on a rendered page resolve against the served
+  tree, relative to the page directory: a target that names an existing,
+  servable file becomes a normal link, and anything else stays a red link.
 
 Defaults come from the {code}serve{/code} section of the configuration:
 

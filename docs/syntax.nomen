@@ -106,7 +106,9 @@ Tags can be nested:
 
 ::* {code}/path{/code}, {code}#anchor{/code}, and {code}?query{/code} become links.
 ::* {code}plugin:slug{/code} points to {code}/special/plugins#plugin-slug{/code}.
-::* Any other target becomes a red link ({code}span.nc-redlink{/code}).
+::* Any other target becomes a red link ({code}a.nc-redlink{/code}): the target
+   stays as the {code}href{/code} with {code}?nc-redlink=1{/code} appended, so
+   the link still works if the page appears later.
 
 External links accept {code}http{/code}, {code}https{/code}, {code}mailto{/code}, and relative targets. Other
 schemes are rejected.

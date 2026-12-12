@@ -339,13 +339,121 @@ static char *with_head_tags(const char *html, const char *extra)
     return nc_buf_take(&out);
 }
 
-static void serve_nomen(nc_socket s, NcConfig *cfg, const char *path,
-                        const char *page_url, int head_only)
+static char *find_fallback(NcArena *a, NcConfig *cfg, const char *full, int *denied);
+
+/* Collect {link:...} targets from raw page text the same way the parser reads
+   them (lowercase "{link:", first | or } delimiter) and resolve each one
+   against the served tree, relative to the page directory. A target that names
+   an existing, servable file maps to itself; everything else is left
+   unresolved and stays a red link. Returns an arena array of NcLink plus the
+   count, or NULL when nothing resolves. */
+static NcLink *resolve_page_links(NcArena *a, NcConfig *cfg, const char *root,
+                                  const char *page_path, const char *text,
+                                  int *out_count)
+{
+    *out_count = 0;
+    const char *names[64];
+    int n = 0;
+    int i;
+    const char *p = text;
+    while (p && *p && n < 64) {
+        const char *start = strstr(p, "{link:");
+        if (!start) break;
+        const char *t = start + 6;
+        while (*t == ' ' || *t == '\t') t++;
+        const char *end = t;
+        while (*end && *end != '|' && *end != '}') end++;
+        if (end == t || *end == '\0') {
+            p = end;
+            continue;
+        }
+        size_t len = (size_t)(end - t);
+        while (len > 0 && (t[len - 1] == ' ' || t[len - 1] == '\t')) len--;
+        if (len == 0) {
+            p = end;
+            continue;
+        }
+        char *target = nc_arena_strndup(a, t, len);
+        int seen = 0;
+        for (i = 0; i < n; i++) {
+            if (nc_streq(names[i], target)) {
+                seen = 1;
+                break;
+            }
+        }
+        if (!seen) names[n++] = target;
+        p = end;
+    }
+    if (n == 0) return NULL;
+
+    char *dir = nc_dirname(a, page_path);
+    NcLink *out = (NcLink *)nc_arena_alloc(a, sizeof(NcLink) * (size_t)n);
+    int count = 0;
+    for (i = 0; i < n; i++) {
+        const char *target = names[i];
+        if (target[0] == '/' || target[0] == '#' || target[0] == '?' ||
+            nc_startswith(target, "plugin:") || nc_link_lookup(cfg, target, NULL)) {
+            continue;
+        }
+        char *path = nc_arena_strdup(a, target);
+        char *hash = strchr(path, '#');
+        if (hash) *hash = '\0';
+        char *query = strchr(path, '?');
+        if (query) *query = '\0';
+        if (!path[0]) continue;
+        char *cand = nc_join_path(a, dir, path);
+        if (!path_under_root(cand, root)) continue;
+        if (!nc_path_is_file(cand)) {
+            const char *ext = nc_extension(cand);
+            if (ext[0]) continue;
+            int denied = 0;
+            if (!find_fallback(a, cfg, cand, &denied)) continue;
+        }
+        if (!static_allowed(cfg, cand)) continue;
+        out[count].from = (char *)target;
+        out[count].to = (char *)target;
+        count++;
+    }
+    *out_count = count;
+    return count ? out : NULL;
+}
+
+static void serve_nomen(nc_socket s, NcConfig *cfg, const char *root,
+                        const char *path, const char *page_url, int head_only)
 {
     NcArena arena;
     nc_arena_init(&arena);
-    NcParser *p = nc_parser_new(&arena, cfg, path);
-    NcDoc *doc = nc_parse_file(p, path);
+
+    size_t len = 0;
+    char *read_err = NULL;
+    char *text = nc_read_file(&arena, path, &len, &read_err);
+    if (!text) {
+        NcParser *p = nc_parser_new(&arena, cfg, path);
+        nc_diag_error(p, 1, 1, "%s: %s", path, read_err ? read_err : "read failed");
+        error_page(s, p, path, head_only);
+        free(read_err);
+        nc_arena_free(&arena);
+        return;
+    }
+    free(read_err);
+
+    /* Resolve {link:...} targets against the served tree and render with a
+       per-request config copy carrying the resolved map. */
+    int extra_count = 0;
+    NcLink *page_links = resolve_page_links(&arena, cfg, root, path, text, &extra_count);
+    NcConfig page_cfg = *cfg;
+    if (page_links && extra_count > 0) {
+        int total = cfg->link_count + extra_count;
+        NcLink *merged = (NcLink *)nc_arena_alloc(&arena, sizeof(NcLink) * (size_t)total);
+        int i;
+        for (i = 0; i < cfg->link_count; i++) merged[i] = cfg->links[i];
+        for (i = 0; i < extra_count; i++) merged[cfg->link_count + i] = page_links[i];
+        page_cfg.links = merged;
+        page_cfg.link_count = total;
+    }
+
+    NcParser *p = nc_parser_new(&arena, &page_cfg, path);
+    NcDoc *doc = nc_parse(p, text, len);
     if (!doc) {
         error_page(s, p, path, head_only);
         nc_arena_free(&arena);
@@ -504,7 +612,7 @@ static void handle_request(nc_socket s, NcConfig *cfg, const char *root, const c
     }
 
     if (nc_endswith_ci(file, ".nomen")) {
-        serve_nomen(s, cfg, file, page_url, head_only);
+        serve_nomen(s, cfg, root, file, page_url, head_only);
     } else {
         serve_file(s, file, head_only);
     }

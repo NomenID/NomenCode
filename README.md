@@ -198,7 +198,7 @@ Internal link targets:
 
 - `/path`, `#anchor`, and `?query` become links.
 - `plugin:slug` points to `/special/plugins#plugin-slug`.
-- Any other target becomes a red link (`span.nc-redlink`).
+- Any other target becomes a red link (`a.nc-redlink`): the target stays as the `href` with `?nc-redlink=1` appended, so the link still works if the page appears later.
 
 External links accept `http`, `https`, `mailto`, and relative targets. Other schemes are rejected.
 

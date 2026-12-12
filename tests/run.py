@@ -154,7 +154,7 @@ def test_render_example():
         '<aside class="notice">',
         '<span class="badge">New</span>',
         '<span class="badge">Click me</span>',
-        '<span class="nc-redlink">',
+        '<a href="Missing page?nc-redlink=1" class="nc-redlink">this red link</a>',
         "<title>NomenCode example</title>",
     ]:
         assert needle in html, f"missing {needle!r}"
@@ -425,7 +425,7 @@ def test_safe_link_map():
             check=True,
         )
         assert '<a href="/w/install" class="nc-internal">安装</a>' in proc.stdout, proc.stdout
-        assert '<span class="nc-redlink">坏链</span>' in proc.stdout, proc.stdout
+        assert '<a href="missing?nc-redlink=1" class="nc-redlink">坏链</a>' in proc.stdout, proc.stdout
 
 
 def test_offnomen():

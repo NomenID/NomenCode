@@ -117,6 +117,24 @@ static void render_text(NcBuf *out, const char *s)
     }
 }
 
+/* A red link keeps its target as the href, like MediaWiki, with a marker so
+   tools can tell it apart from a resolved link. Targets that look
+   protocol-relative (/\\, //, \\) get only the marker: attaching the target
+   would make the link point at an external host. */
+static char *red_link_href(NcArena *a, const char *target)
+{
+    if (!target || !*target || target[0] == '/' || target[0] == '\\') {
+        return nc_arena_strdup(a, "?nc-redlink=1");
+    }
+    const char *hash = strchr(target, '#');
+    if (hash) {
+        return nc_arena_printf(a, "%.*s?nc-redlink=1%s",
+                               (int)(hash - target), target, hash);
+    }
+    return nc_arena_printf(a, "%s%s%s", target,
+                           strchr(target, '?') ? "&" : "?", "nc-redlink=1");
+}
+
 static void render_link(HtmlCtx *ctx, NcInline *n, NcBuf *out)
 {
     const char *target = n->text ? n->text : "";
@@ -126,13 +144,15 @@ static void render_link(HtmlCtx *ctx, NcInline *n, NcBuf *out)
         href = (char *)mapped;
     } else if (nc_startswith(target, "plugin:")) {
         href = nc_arena_printf(ctx->p->arena, "/special/plugins#plugin-%s", target + 7);
-    } else if (target[0] == '/' || target[0] == '#' || target[0] == '?') {
+    } else if ((target[0] == '/' && target[1] != '/') || target[0] == '#' || target[0] == '?') {
         href = (char *)target;
     }
     if (!href) {
-        nc_buf_puts(out, "<span class=\"nc-redlink\">");
+        nc_buf_puts(out, "<a href=\"");
+        nc_escape_html_attr(out, red_link_href(ctx->p->arena, target));
+        nc_buf_puts(out, "\" class=\"nc-redlink\">");
         render_inlines(ctx, n->children, out);
-        nc_buf_puts(out, "</span>");
+        nc_buf_puts(out, "</a>");
         return;
     }
     nc_buf_puts(out, "<a href=\"");
