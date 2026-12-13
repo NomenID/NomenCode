@@ -4,4 +4,4 @@ dist/
 /nomencode.exe
 *.obj
 AGENTS.private.md
-!AGENTS.md
+AGENTS.md
