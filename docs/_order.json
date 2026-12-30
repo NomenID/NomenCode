@@ -1,6 +1,7 @@
 {
   "cli": 30,
   "profiles": 35,
+  "language": 36,
   "configuration": 70,
   "conversions": 80,
   "development": 100,

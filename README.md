@@ -25,6 +25,7 @@ The full reference is kept in <a href="docs/index.nomen" rel="noopener nofollow"
 - <a href="docs/install.nomen" rel="noopener nofollow">Installation</a>
 - <a href="docs/cli.nomen" rel="noopener nofollow">Command line</a>
 - <a href="docs/profiles.nomen" rel="noopener nofollow">Profiles</a>
+- <a href="docs/language.nomen" rel="noopener nofollow">Language versions</a>
 - <a href="docs/syntax.nomen" rel="noopener nofollow">Syntax</a>
 - <a href="docs/html.nomen" rel="noopener nofollow">HTML</a>
 - <a href="docs/templates.nomen" rel="noopener nofollow">Templates</a>

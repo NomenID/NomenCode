@@ -23,8 +23,9 @@ separates those layers so a document or a host knows what to expect.
 
 The core is the syntax and the rendering rules that every implementation must
 share. It has no file, network, process, or host access. Escaping, the HTML
-allowlist, the red-link fallback for unresolved targets, and the warning or
-literal behavior for unknown tags belong here.
+allowlist, the red-link fallback for unresolved targets, and the warning for
+unknown tags and functions belong here. Unknown tags and functions remain
+literal text.
 
 :: Common extensions
 

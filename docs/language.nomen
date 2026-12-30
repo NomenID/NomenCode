@@ -1,0 +1,37 @@
+@title Language versions
+@description What the NomenCode language changed between 3.0 and 3.7.
+
+The tool version and the language version are separate. The NomenCode tool is
+version 3.7 and implements language 3.7. This page records what changed in the
+language since 3.0.
+
+:: 3.7
+
+::* {code}@redirect{/code} accepts {code}code=301{/code}, {code}code=302{/code}, {code}status={/code},
+  {code}permanent{/code}, {code}temporary{/code}, and a positional {code}301{/code} or {code}302{/code}
+  after the target. It may appear anywhere in the document, and the default
+  status is {code}301{/code}.
+::* An unresolved {code}{link:...}{/code} keeps its target as the {code}href{/code} with a
+  {code}?nc-redlink=1{/code} marker. Protocol-relative targets get only the marker. A
+  {code}serve{/code} host resolves targets that name servable files against the served tree.
+::* Template expansion is bounded: depth 1–32 (default 16), 1 MiB of input and
+  output, 512 expansions, and a 4 MiB total budget.
+::* The language layers are described in <a href="profiles">Profiles</a>. The core is
+  portable; templates, link resolution, and delivery belong to the host.
+  {code}@redirect{/code} is document data, and only a delivery host turns it into a status.
+::* Unknown tags and functions emit a warning and remain literal text. Unclosed
+  tags also remain literal and warn. A strict host may turn warnings into errors.
+::* Template bodies and link resolution come from the host, not from the language.
+
+:: 3.0
+
+The core syntax, safe HTML, tables, templates, and directives were in place by
+3.0. Template expansion and native tables arrived in 2.0; safe HTML arrived in
+3.0.
+
+:: Compatibility
+
+Documents that use only the 3.0 core syntax continue to render. A host that
+needs the old redirect default can set its redirect status to 302. A host that
+reports warnings differently may keep its own diagnostic policy; rendering of
+unknown tags stays literal.

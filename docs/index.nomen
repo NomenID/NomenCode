@@ -24,6 +24,7 @@ implementation.
 ::* <a href="install">Installation</a>: release binaries and building from source
 ::* <a href="cli">Command line</a>: every command and option
 ::* <a href="profiles">Profiles</a>: the portable core, page directives, host extensions, limits
+::* <a href="language">Language versions</a>: what changed in 3.7 since 3.0
 ::* <a href="syntax">Syntax</a>: blocks, inline formatting, links, directives
 ::* <a href="html">HTML</a>: inline and block HTML, allowlist, URL and style rules
 ::* <a href="templates">Templates</a>: transclusion, parameters, lookup order

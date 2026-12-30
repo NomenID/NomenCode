@@ -124,7 +124,7 @@ Write a literal brace or other syntax character with a backslash:
 {code}<offnomen>...</offnomen>{/code} keeps its content as unparsed text.
 
 Unknown tags and functions produce a warning and remain literal text.
-Unclosed tags also stay literal. {code}--strict{/code} turns warnings into errors.
+Unclosed tags also stay literal and produce a warning. {code}--strict{/code} turns warnings into errors.
 
 :: Directives
 
