@@ -148,6 +148,8 @@ typedef struct NcParser {
     int template_stack_len;
     int template_calls;
     int module_calls;
+    int template_expansions;
+    size_t template_bytes;
 } NcParser;
 
 NcParser *nc_parser_new(NcArena *a, NcConfig *cfg, const char *path);

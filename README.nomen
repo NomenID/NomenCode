@@ -28,6 +28,7 @@ The full reference is kept in <a href="docs/index.nomen"><code>docs/</code></a> 
 
 ::* <a href="docs/install.nomen">Installation</a>
 ::* <a href="docs/cli.nomen">Command line</a>
+::* <a href="docs/profiles.nomen">Profiles</a>
 ::* <a href="docs/syntax.nomen">Syntax</a>
 ::* <a href="docs/html.nomen">HTML</a>
 ::* <a href="docs/templates.nomen">Templates</a>
@@ -124,7 +125,7 @@ Options:
 | {code}--list <on\|off>{/code} | Directory listings (default {code}on{/code}) |
 | {code}--deny-status <n>{/code} | Status for denied files (default {code}404{/code}) |
 | {code}--deny-body <text>{/code} | Body for denied files |
-| {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} (default {code}302{/code}) |
+| {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} (default {code}301{/code}) |
 | {code}--force{/code} | Overwrite files for {code}init{/code} |
 | {code}--safe{/code} | Ignore config files; disable templates and modules |
 | {code}--allow-modules{/code} | Run modules configured in the config file |
@@ -247,7 +248,7 @@ Directives occupy their own line:
 ::end
 
 {code}@redirect{/code} can appear on any line of its own; it changes how the page is
-delivered, not what the body contains. Served pages answer with {code}302{/code} by
+delivered, not what the body contains. Served pages answer with {code}301{/code} by
 default. {code}code=301{/code}, {code}code=302{/code}, {code}status={/code}, {code}permanent{/code}, and {code}temporary{/code} select the
 status; a positional {code}301{/code} or {code}302{/code} after the target also works. The
 {code}serve.redirect_status{/code} setting changes the default for documents without an
@@ -292,7 +293,9 @@ extensions in {code}templates.extensions{/code} tried in order:
   looks for {code}templates/ui/Button.nomen{/code}.
 ::* {code}.nomen{/code} templates are parsed as NomenCode. {code}.html{/code} templates are inserted as
   raw HTML, and their parameters are HTML-escaped.
-::* Template recursion is limited by {code}templates.depth{/code} (default 16).
+::* Template recursion is limited by {code}templates.depth{/code} (default 16, range 1–32).
+  A render also limits template input and expansion output to 1 MiB, allows at most
+  512 template expansions, and stops after 4 MiB of total expansion output.
 
 :: Modules
 
@@ -466,7 +469,7 @@ selected config file. Without any config file, the defaults are:
 | {code}serve.list{/code} | {code}true{/code} |
 | {code}serve.denied_status{/code} | {code}404{/code} |
 | {code}serve.denied_body{/code} | {code}"Not Found\n"{/code} |
-| {code}serve.redirect_status{/code} | {code}302{/code} |
+| {code}serve.redirect_status{/code} | {code}301{/code} |
 ::end
 
 A complete configuration:
@@ -495,7 +498,7 @@ A complete configuration:
     "list": true,
     "denied_status": 404,
     "denied_body": "Not Found\n",
-    "redirect_status": 302
+    "redirect_status": 301
   }
 }
 ::end

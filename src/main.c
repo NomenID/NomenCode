@@ -91,7 +91,7 @@ static void usage(FILE *f)
         "  --list <on|off>   Directory listings (default on)\n"
         "  --deny-status <n> Status for denied files (default 404)\n"
         "  --deny-body <s>   Body for denied files\n"
-        "  --redirect-status <n>  Default @redirect status, 301 or 302 (default 302)\n"
+        "  --redirect-status <n>  Default @redirect status, 301 or 302 (default 301)\n"
         "  --force           Overwrite files for init\n"
         "  --safe            Ignore config files and disable templates and modules\n"
         "  --allow-modules   Run modules configured in the config file\n"

@@ -336,6 +336,29 @@ def test_template_recursion():
         assert "recursion limit" in proc.stderr
 
 
+def test_template_limits():
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp)
+        tpl = site / "templates"
+        tpl.mkdir()
+        (tpl / "T.nomen").write_text("ok", encoding="utf-8")
+        config = {
+            "templates": {"paths": [str(tpl.resolve())], "extensions": [".nomen"]},
+        }
+        (site / "nomencode.config.json").write_text(json.dumps(config), encoding="utf-8")
+        page = site / "index.nomen"
+        page.write_text(" ".join("{{T}}" for _ in range(513)), encoding="utf-8")
+        proc = run(["run", str(page)])
+        assert proc.returncode == 1, proc.stdout
+        assert "expansion limit" in proc.stderr, proc.stderr
+
+        (tpl / "Big.nomen").write_text("x" * (1024 * 1024 + 1), encoding="utf-8")
+        page.write_text("{{Big}}", encoding="utf-8")
+        proc = run(["run", str(page)])
+        assert proc.returncode == 1, proc.stdout
+        assert "1 MiB" in proc.stderr, proc.stderr
+
+
 def free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
@@ -451,6 +474,8 @@ def test_redirect_and_output_file():
 
 
 def test_redirect_codes():
+    proc = run(["run", "-", "--safe"], stdin="@redirect|target=/about\n", check=True)
+    assert "redirect -> /about (301)" in proc.stdout, proc.stdout
     proc = run(["run", "-", "--safe", "--redirect-status", "301"],
                stdin="@redirect|target=/about\n", check=True)
     assert "redirect -> /about (301)" in proc.stdout, proc.stdout
@@ -1088,6 +1113,7 @@ def main():
         ("syntax error", test_syntax_error),
         ("strict warnings", test_strict_warning),
         ("template recursion", test_template_recursion),
+        ("template limits", test_template_limits),
         ("module gate", test_module_gate),
         ("safe link map", test_safe_link_map),
         ("offnomen", test_offnomen),

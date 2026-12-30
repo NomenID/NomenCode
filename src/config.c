@@ -58,7 +58,7 @@ NcConfig *nc_config_defaults(NcArena *a, const char *base_dir)
     cfg->serve_list = 1;
     cfg->denied_status = 404;
     cfg->denied_body = nc_arena_strdup(a, "Not Found\n");
-    cfg->redirect_status = 302;
+    cfg->redirect_status = 301;
     return cfg;
 }
 
@@ -276,7 +276,9 @@ NcConfig *nc_config_load(NcArena *a, const char *config_path, const char *base_d
         }
         if (parse_prefixes(cfg, nc_json_get(templates, "prefixes"), err) != 0) return NULL;
         long depth = nc_json_get_int(nc_json_get(templates, "depth"), cfg->template_depth);
-        if (depth >= 1 && depth <= 64) cfg->template_depth = (int)depth;
+        if (depth < 1) depth = 1;
+        if (depth > 32) depth = 32;
+        cfg->template_depth = (int)depth;
     }
 
     NcJson *modules = nc_json_get(root, "modules");

@@ -8,6 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define NC_TEMPLATE_INPUT_LIMIT (1024u * 1024u)
+#define NC_TEMPLATE_OUTPUT_LIMIT (1024u * 1024u)
+#define NC_TEMPLATE_CALL_LIMIT 512
+#define NC_TEMPLATE_BUDGET_LIMIT (4u * 1024u * 1024u)
+
 void nc_escape_html(NcBuf *b, const char *s, size_t n)
 {
     size_t i;
@@ -123,9 +128,29 @@ static void append_child_diags(NcParser *dst, NcParser *src, const char *label)
     }
 }
 
+static int template_output_ok(NcParser *p, const char *text, int line, int col)
+{
+    size_t len = text ? strlen(text) : 0;
+    if (len > NC_TEMPLATE_OUTPUT_LIMIT) {
+        nc_diag_error(p, line, col, "template output exceeds 1 MiB");
+        return 0;
+    }
+    p->template_bytes += len;
+    if (p->template_bytes > NC_TEMPLATE_BUDGET_LIMIT) {
+        nc_diag_error(p, line, col, "template expansion budget exceeded");
+        return 0;
+    }
+    return 1;
+}
+
 int nc_expand_template(NcParser *p, NcInline *node, NcExpansion *out)
 {
     memset(out, 0, sizeof(*out));
+    if (p->template_expansions >= NC_TEMPLATE_CALL_LIMIT) {
+        nc_diag_error(p, node->line, node->col, "template expansion limit reached");
+        return 0;
+    }
+    p->template_expansions++;
     char *path = NULL;
     int is_html = 0;
     if (!nc_template_find(p->cfg, node->text, &path, &is_html)) {
@@ -140,14 +165,20 @@ int nc_expand_template(NcParser *p, NcInline *node, NcExpansion *out)
         free(err);
         return 0;
     }
+    if (len > NC_TEMPLATE_INPUT_LIMIT) {
+        nc_diag_error(p, node->line, node->col, "template '%s' exceeds 1 MiB", node->text);
+        return 0;
+    }
 
     if (is_html) {
         out->kind = NC_EXPAND_HTML;
         out->text = substitute_params(p, node, body, len, 1);
+        if (!template_output_ok(p, out->text, node->line, node->col)) return 0;
         return 1;
     }
 
     char *expanded = substitute_params(p, node, body, len, 0);
+    if (!template_output_ok(p, expanded, node->line, node->col)) return 0;
     NcParser *child = nc_parser_new(p->arena, p->cfg, path);
     child->strict = p->strict;
     child->current_title = p->current_title;

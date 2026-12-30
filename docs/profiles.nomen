@@ -1,0 +1,112 @@
+@title Profiles
+@description Which parts of NomenCode are portable, which belong to a host, and what every implementation must share.
+
+NomenCode is a content language with a portable core. The PHP implementation in
+Nomen, the C implementation in NomenCode, and the JavaScript package render the
+same documents. They do not offer the same features: templates need a source,
+redirects need a delivery step, and extensions belong to the host. This page
+separates those layers so a document or a host knows what to expect.
+
+:: Layers
+
+::table
+| Layer | Contents | Provided by | Notes |
+| --- | --- | --- | --- |
+| Core | Blocks, inline tags, lists, tables, code blocks, safe HTML, link syntax, escaping, symbols | Every implementation | Must render the same |
+| Common extensions | Template calls, parameter substitution, link resolution | The implementation plus a host resolver | Same semantics and limits |
+| Page directives | {code}@title{/code}, {code}@description{/code}, {code}@redirect{/code} | Parsers read them; a delivery host acts on them | Data is portable, delivery is not |
+| Host extensions | Plugins, modules, callbacks, file templates | One host | Not portable |
+| Tools | CLI, HTTP server, daemon, Markdown and HTML conversion | NomenCode | Not part of the language |
+::end
+
+:: Core
+
+The core is the syntax and the rendering rules that every implementation must
+share. It has no file, network, process, or host access. Escaping, the HTML
+allowlist, the red-link fallback for unresolved targets, and the warning or
+literal behavior for unknown tags belong here.
+
+:: Common extensions
+
+Templates are calls in the document, but the host supplies the bodies. The
+expansion rules are shared: {code}{{Name|arg}}{/code} calls a template,
+{code}{{{value|default}}}{/code} reads a parameter, arguments are positional or
+named, and nested calls are bounded. Where the bodies come from is host-specific:
+the PHP core asks the {code}nomencode.template{/code} hook, the C tool reads the
+configured template directories, and the JavaScript package uses a map or a
+resolver.
+
+Link resolution follows the same split. The target syntax is core; the resolver
+and the decision to keep a link are host policy.
+
+:: Page directives
+
+Directives are parsed into document data. A parser records {code}@title{/code},
+{code}@description{/code}, and {code}@redirect{/code}; it does not have to act on
+them. Only a delivery host turns {code}@redirect{/code} into an HTTP status or a
+page-level redirect. A browser renderer has no delivery step, so it can read the
+target without redirecting. Hosts that accept untrusted text keep the directive
+off or leave the line as literal text.
+
+The same document can therefore show a redirect line in one renderer and answer
+with a {code}Location{/code} header on a server: one parsed the directive, the
+other delivered it.
+
+:: Permissions
+
+::table
+| Capability | Who enables it | Effect |
+| --- | --- | --- |
+| Data replacement | Host configuration | Text only; no code runs |
+| Document data | The parser | Metadata and a redirect target; no side effect |
+| Callbacks | Host code | Runs host-supplied code |
+| External process | Host, server only | Runs an external command |
+::end
+
+Hosts rendering untrusted text should enable only the core. Keep templates and
+redirects off, do not register callbacks, and filter or disable raw HTML.
+
+:: Host extensions
+
+::table
+| Implementation | Extension | Availability |
+| --- | --- | --- |
+| PHP (Nomen) | Plugins register tags, functions, directives, and hooks | Enabled by the site |
+| C (NomenCode) | External modules and file templates | Disabled by default; {code}--safe{/code} disables both |
+| JavaScript | Custom tags, functions, symbols, template and link resolvers | Provided by the calling page |
+::end
+
+These are capabilities of the host, not part of the portable language. A host
+may expose a different mechanism for the same idea.
+
+:: Limits
+
+::table
+| Limit | Value |
+| --- | --- |
+| Template recursion depth | 1–32, default 16 |
+| Template input | 1 MiB |
+| Template expansion output | 1 MiB |
+| Template expansions per render | 512 |
+| Total expansion budget | 4 MiB |
+::end
+
+Hosts may impose stricter limits.
+
+:: Implementations
+
+::table
+| Layer | PHP (Nomen) | C (NomenCode) | JavaScript |
+| --- | --- | --- | --- |
+| Core | Yes | Yes | Yes |
+| Templates | {code}nomencode.template{/code} hook | Configured files | Map or resolver |
+| Links | {code}nomencode.link{/code} hook | Served tree | Resolver callbacks |
+| Page directives | Parsed | Parsed | Parsed when enabled |
+| Redirect delivery | Pages | {code}serve{/code} | Not performed |
+| External modules | No | Yes | No |
+| Markdown conversion | Pages plugin | Yes | No |
+| HTTP server | Host web server | {code}serve{/code} | No |
+::end
+
+Each implementation documents its own options. The layers above describe what a
+document may rely on, not a promise that every host exposes every extension.

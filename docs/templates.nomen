@@ -77,7 +77,10 @@ An {code}.html{/code} template is inserted as raw HTML. Its parameters are HTML-
 :: Recursion
 
 Templates can call other templates. The depth is limited by {code}templates.depth{/code}
-(default 16). Exceeding it produces an error and a recursion diagnostic.
+(default 16, range 1–32). Exceeding it produces an error and a recursion diagnostic.
+A render also limits template input and expansion output to 1 MiB, allows at most
+512 template expansions, and stops after 4 MiB of total expansion output. See
+<a href="profiles">Profiles</a>.
 
 :: Validation
 

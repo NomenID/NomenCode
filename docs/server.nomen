@@ -64,7 +64,7 @@ Defaults come from the {code}serve{/code} section of the configuration:
     "list": true,
     "denied_status": 404,
     "denied_body": "Not Found\n",
-    "redirect_status": 302
+    "redirect_status": 301
   }
 }
 ::end
@@ -128,7 +128,7 @@ The records are {code}server-<pid>.json{/code} files next to the user-global con
 :: Errors and redirects
 
 A page with parse errors returns {code}500{/code} and an HTML page listing diagnostics. A
-page with {code}@redirect{/code} returns {code}302{/code} by default, with a {code}Location{/code} header and
+page with {code}@redirect{/code} returns {code}301{/code} by default, with a {code}Location{/code} header and
 an empty body. The directive can appear anywhere in the document; the rendered
 body is discarded. It accepts {code}code=301{/code}, {code}code=302{/code}, {code}status={/code}, {code}permanent{/code}, and
 {code}temporary{/code}; {code}serve.redirect_status{/code} sets the default for documents without a

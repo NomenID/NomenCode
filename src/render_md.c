@@ -432,6 +432,8 @@ static void md_blocks(MdCtx *ctx, NcBlock *b, NcBuf *out)
 
 char *nc_render_markdown(NcParser *p, NcDoc *doc)
 {
+    p->template_expansions = 0;
+    p->template_bytes = 0;
     p->current_title = doc->title ? doc->title : p->cfg->site_title;
     NcBuf out;
     nc_buf_init(&out);

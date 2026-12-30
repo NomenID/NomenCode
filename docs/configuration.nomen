@@ -58,7 +58,7 @@ selected config file. This applies to global configs too: a config at
 | {code}serve.list{/code} | {code}true{/code} |
 | {code}serve.denied_status{/code} | {code}404{/code} |
 | {code}serve.denied_body{/code} | {code}"Not Found\n"{/code} |
-| {code}serve.redirect_status{/code} | {code}302{/code} |
+| {code}serve.redirect_status{/code} | {code}301{/code} |
 ::end
 
 :: Complete example
@@ -87,7 +87,7 @@ selected config file. This applies to global configs too: a config at
     "list": true,
     "denied_status": 404,
     "denied_body": "Not Found\n",
-    "redirect_status": 302
+    "redirect_status": 301
   }
 }
 ::end
@@ -113,7 +113,7 @@ selected config file. This applies to global configs too: a config at
 | {code}paths{/code} | array | Template directories |
 | {code}extensions{/code} | array | Extensions to try, in order |
 | {code}prefixes{/code} | object | Name prefix to subdirectory mapping |
-| {code}depth{/code} | number | Maximum template recursion depth, 1–64 |
+| {code}depth{/code} | number | Maximum template recursion depth, 1–32 |
 ::end
 
 ::: modules_enabled
@@ -143,7 +143,7 @@ wins. Replacements are plain text.
 | {code}list{/code} | boolean | Show directory listings when there is no index |
 | {code}denied_status{/code} | number | Status for denied static requests, 400–599 |
 | {code}denied_body{/code} | string | Body for denied static requests |
-| {code}redirect_status{/code} | number | Default {code}@redirect{/code} status, 301 or 302 |
+| {code}redirect_status{/code} | number | Default {code}@redirect{/code} status, 301 or 302 (default {code}301{/code}) |
 ::end
 
 :: Invalid configurations

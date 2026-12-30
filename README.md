@@ -24,6 +24,7 @@ The full reference is kept in <a href="docs/index.nomen" rel="noopener nofollow"
 
 - <a href="docs/install.nomen" rel="noopener nofollow">Installation</a>
 - <a href="docs/cli.nomen" rel="noopener nofollow">Command line</a>
+- <a href="docs/profiles.nomen" rel="noopener nofollow">Profiles</a>
 - <a href="docs/syntax.nomen" rel="noopener nofollow">Syntax</a>
 - <a href="docs/html.nomen" rel="noopener nofollow">HTML</a>
 - <a href="docs/templates.nomen" rel="noopener nofollow">Templates</a>
@@ -112,7 +113,7 @@ Options:
 | `--list <on\\|off>` | Directory listings (default `on`) |
 | `--deny-status <n>` | Status for denied files (default `404`) |
 | `--deny-body <text>` | Body for denied files |
-| `--redirect-status <n>` | Default `@redirect` status, `301` or `302` (default `302`) |
+| `--redirect-status <n>` | Default `@redirect` status, `301` or `302` (default `301`) |
 | `--force` | Overwrite files for `init` |
 | `--safe` | Ignore config files; disable templates and modules |
 | `--allow-modules` | Run modules configured in the config file |
@@ -214,7 +215,7 @@ Directives occupy their own line:
 @redirect|target=/temporary.nomen|302
 ```
 
-`@redirect` can appear on any line of its own; it changes how the page is delivered, not what the body contains. Served pages answer with `302` by default. `code=301`, `code=302`, `status=`, `permanent`, and `temporary` select the status; a positional `301` or `302` after the target also works. The `serve.redirect_status` setting changes the default for documents without an explicit code. `render --full` writes a meta refresh instead of a status code; without `--full` the fragment has no redirect markup.
+`@redirect` can appear on any line of its own; it changes how the page is delivered, not what the body contains. Served pages answer with `301` by default. `code=301`, `code=302`, `status=`, `permanent`, and `temporary` select the status; a positional `301` or `302` after the target also works. The `serve.redirect_status` setting changes the default for documents without an explicit code. `render --full` writes a meta refresh instead of a status code; without `--full` the fragment has no redirect markup.
 
 ## Templates
 
@@ -249,7 +250,7 @@ Template files live in the directories listed in `templates.paths`, with the ext
 - `{{Card}}` looks for `templates/Card.nomen`, then `templates/Card.html`.
 - `{{UI:Button}}` resolves the `UI:` prefix to the `ui` subdirectory, so it looks for `templates/ui/Button.nomen`.
 - `.nomen` templates are parsed as NomenCode. `.html` templates are inserted as raw HTML, and their parameters are HTML-escaped.
-- Template recursion is limited by `templates.depth` (default 16).
+- Template recursion is limited by `templates.depth` (default 16, range 1–32). A render also limits template input and expansion output to 1 MiB, allows at most 512 template expansions, and stops after 4 MiB of total expansion output.
 
 ## Modules
 
@@ -398,7 +399,7 @@ Relative template and module paths resolve against the directory containing the 
 | `serve.list` | `true` |
 | `serve.denied_status` | `404` |
 | `serve.denied_body` | `"Not Found\n"` |
-| `serve.redirect_status` | `302` |
+| `serve.redirect_status` | `301` |
 
 A complete configuration:
 
@@ -426,7 +427,7 @@ A complete configuration:
     "list": true,
     "denied_status": 404,
     "denied_body": "Not Found\n",
-    "redirect_status": 302
+    "redirect_status": 301
   }
 }
 ```

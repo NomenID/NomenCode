@@ -562,6 +562,8 @@ static void html_meta(NcBuf *out, const char *attr, const char *key, const char 
 
 char *nc_render_html(NcParser *p, NcDoc *doc, int standalone)
 {
+    p->template_expansions = 0;
+    p->template_bytes = 0;
     p->current_title = doc->title ? doc->title : p->cfg->site_title;
     NcBuf body;
     nc_buf_init(&body);

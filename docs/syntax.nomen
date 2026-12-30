@@ -140,12 +140,16 @@ Directives occupy their own line:
 
 {code}@title{/code} and {code}@description{/code} set page metadata. {code}@redirect{/code}
 can appear on any line of its own; it changes how the page is delivered, not
-what the body contains. Served pages answer with {code}302{/code} by default.
+what the body contains. Served pages answer with {code}301{/code} by default.
 {code}code=301{/code}, {code}code=302{/code}, {code}status={/code}, {code}permanent{/code}, and {code}temporary{/code}
 select the status; a positional {code}301{/code} or {code}302{/code} after the target also
 works. {code}serve.redirect_status{/code} changes the default.
 {code}render --full{/code} writes a meta refresh instead of a status code; without
 {code}--full{/code} the fragment has no redirect markup.
+
+A parser records the directive as document data; only a delivery host acts on it.
+A renderer without a delivery step reads the target without redirecting. See
+<a href="profiles">Profiles</a>.
 
 :: Heading levels
 

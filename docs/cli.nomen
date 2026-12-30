@@ -31,7 +31,7 @@ nomencode <command> --help
 | {code}--list <on\|off>{/code} | Directory listings (default {code}on{/code}) |
 | {code}--deny-status <n>{/code} | Status for denied files (default {code}404{/code}) |
 | {code}--deny-body <text>{/code} | Body for denied files |
-| {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} |
+| {code}--redirect-status <n>{/code} | Default {code}@redirect{/code} status, {code}301{/code} or {code}302{/code} (default {code}301{/code}) |
 | {code}--desktop{/code} | Show the conflict dialog; used by the desktop launcher ({code}open{/code}) |
 | {code}--gui{/code} | Same dialog switch for a command line ({code}open{/code}) |
 | {code}--force{/code} | Overwrite files for {code}init{/code} |
